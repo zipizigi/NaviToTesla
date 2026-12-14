@@ -1,6 +1,8 @@
 package me.zipi.navitotesla.util
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -20,8 +22,6 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileWriter
 import java.io.IOException
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,10 +35,19 @@ object AnalysisUtil {
     private const val BATCH_MAX = 64
     private const val BATCH_LINGER_MS = 200L
     private const val CHANNEL_CAPACITY = 512
+    private val TRANSPORT_NAMES =
+        mapOf(
+            NetworkCapabilities.TRANSPORT_WIFI to "wifi",
+            NetworkCapabilities.TRANSPORT_CELLULAR to "cellular",
+            NetworkCapabilities.TRANSPORT_ETHERNET to "ethernet",
+            NetworkCapabilities.TRANSPORT_BLUETOOTH to "bluetooth",
+            NetworkCapabilities.TRANSPORT_VPN to "vpn",
+        )
 
     private val firebaseCrashlytics = FirebaseCrashlytics.getInstance()
     private var firebaseAnalytics: FirebaseAnalytics? = null
     private var externalDir: String? = null
+    private var connectivityManager: ConnectivityManager? = null
 
     private val timestampFormatter =
         object : ThreadLocal<SimpleDateFormat>() {
@@ -57,6 +66,7 @@ object AnalysisUtil {
 
     fun initialize(context: Context) {
         firebaseAnalytics = FirebaseAnalytics.getInstance(context)
+        connectivityManager = context.getSystemService(ConnectivityManager::class.java)
         externalDir =
             if (context.getExternalFilesDir(null) != null) {
                 context.getExternalFilesDir(null).toString()
@@ -100,22 +110,44 @@ object AnalysisUtil {
         e: Throwable?,
     ): String = if (e == null) message else "$message${System.lineSeparator()}${e.stackTraceToString()}"
 
+    /** Crashlytics 로그에도 남김. 목적지·주소·토큰 금지. */
     fun report(message: String) {
         firebaseCrashlytics.log(message)
-        log(message)
+        warn(message)
     }
 
     val isWritableLog: Boolean
         get() = externalDir != null
 
-    fun recordException(e: Throwable) {
+    /** [context] 는 Crashlytics 로 전송됨. 목적지·주소·토큰 금지. */
+    fun recordException(
+        e: Throwable,
+        context: String? = null,
+    ) {
         if (e !is CancellationException) {
-            firebaseCrashlytics.recordException(e)
+            reportToCrashlytics(e, context)
         }
-        PrintWriter(StringWriter()).use { writer ->
-            e.printStackTrace(writer)
-            enqueue("WARN", e.toString() + System.lineSeparator() + writer)
-        }
+        enqueue("WARN", (if (context == null) "" else "$context: ") + e.stackTraceToString())
+    }
+
+    private fun reportToCrashlytics(
+        e: Throwable,
+        context: String?,
+    ) {
+        firebaseCrashlytics.log("${context ?: "exception"} | ${networkState()}")
+        firebaseCrashlytics.recordException(e)
+    }
+
+    private fun networkState(): String {
+        val cm = connectivityManager ?: return "net=unknown"
+        val caps =
+            try {
+                cm.getNetworkCapabilities(cm.activeNetwork)
+            } catch (_: Exception) {
+                return "net=unknown"
+            } ?: return "net=none"
+        val transports = TRANSPORT_NAMES.filterKeys(caps::hasTransport).values.joinToString("+").ifEmpty { "other" }
+        return "net=$transports validated=${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}"
     }
 
     fun setCustomKey(
@@ -166,7 +198,7 @@ object AnalysisUtil {
                 }
             }
         } catch (e: Exception) {
-            recordException(e)
+            recordException(e, "makeToast level=$level")
             e.printStackTrace()
         }
     }
@@ -244,7 +276,7 @@ object AnalysisUtil {
             rollIfNeeded(file)
         } catch (_: FileNotFoundException) {
         } catch (e: IOException) {
-            firebaseCrashlytics.recordException(e)
+            reportToCrashlytics(e, "log file append lines=${lines.size} size=${file.length()} free=${parent.usableSpace}")
         }
     }
 
@@ -267,7 +299,7 @@ object AnalysisUtil {
                 file.writeBytes(bytes.copyOfRange(aligned, bytes.size))
             }
         } catch (e: IOException) {
-            firebaseCrashlytics.recordException(e)
+            reportToCrashlytics(e, "log file roll size=${file.length()}")
         } catch (_: OutOfMemoryError) {
             try {
                 file.writeBytes(ByteArray(0))

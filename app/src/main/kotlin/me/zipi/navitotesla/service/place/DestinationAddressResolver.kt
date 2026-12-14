@@ -191,7 +191,7 @@ object DestinationAddressResolver {
                 if (isQuotaExceeded(e)) {
                     AnalysisUtil.logEvent("places_api_quota_exceeded", eventParam)
                 } else {
-                    AnalysisUtil.recordException(e)
+                    AnalysisUtil.recordException(e, "places: autocomplete query")
                 }
                 return null
             }

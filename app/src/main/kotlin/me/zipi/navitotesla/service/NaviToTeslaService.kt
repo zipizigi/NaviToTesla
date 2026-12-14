@@ -21,6 +21,7 @@ import me.zipi.navitotesla.service.place.DestinationAddressResolver
 import me.zipi.navitotesla.service.poifinder.IgnoreReason
 import me.zipi.navitotesla.service.poifinder.PoiFinderFactory
 import me.zipi.navitotesla.service.share.SendPlanner
+import me.zipi.navitotesla.service.share.ShareRetryGate
 import me.zipi.navitotesla.service.share.TeslaShareByApi
 import me.zipi.navitotesla.service.share.TeslaShareByApp
 import me.zipi.navitotesla.ui.poi.PoiSelectionOverlay
@@ -33,6 +34,7 @@ import retrofit2.Response
 import java.io.IOException
 import java.util.Locale
 import java.util.regex.Pattern
+import kotlin.coroutines.cancellation.CancellationException
 
 class NaviToTeslaService(
     context: Context,
@@ -52,6 +54,7 @@ class NaviToTeslaService(
      */
     suspend fun notificationClear() {
         PreferencesUtil.put("lastAddress", "")
+        retryGate.reset()
         PoiFinderFactory.clearAllCapturedDestinations()
     }
 
@@ -72,18 +75,27 @@ class NaviToTeslaService(
         try {
             appRepository.clearExpiredPoi()
             val poi = getPoi(packageName, notificationTitle, notificationText)
+            val address = poi.getRoadAddress()
             val lastAddress = PreferencesUtil.getString("lastAddress", "")
-            if (lastAddress != poi.getRoadAddress()) {
+            val retryAttempt = if (lastAddress == address) retryGate.acquireRetry(address, System.currentTimeMillis()) else null
+            if (lastAddress != address || retryAttempt != null) {
+                if (retryAttempt != null) {
+                    AnalysisUtil.report("retry share after failure #$retryAttempt pkg=$packageName")
+                    AnalysisUtil.logEvent("share_retry", eventParam)
+                }
                 val sent =
                     try {
-                        share(poi)
-                    } catch (_: ForbiddenException) {
-                        AnalysisUtil.warn("force expire token and retry...")
-                        expireToken()
-                        share(poi)
+                        shareWithTokenRetry(poi)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        retryGate.onFailure(address, System.currentTimeMillis())
+                        throw e
                     }
                 if (sent) {
                     PoiFinderFactory.getPoiFinder(packageName).consumeCapturedDestination()
+                } else if (!poi.isAddressEmpty()) {
+                    retryGate.onFailure(address, System.currentTimeMillis())
                 }
             } else {
                 val deltaMs = if (lastShareAt > 0L) System.currentTimeMillis() - lastShareAt else -1L
@@ -117,7 +129,7 @@ class NaviToTeslaService(
             }
         } catch (e: NotSupportedNaviException) {
             AnalysisUtil.logEvent("unsupported_navi", eventParam)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "share: unsupported navi pkg=$packageName")
             makeToast(
                 text = context.getString(R.string.sendDestinationFail) + "\n" + context.getString(R.string.unsupportedNavi),
                 level = AnalysisUtil.ToastLevel.WARN,
@@ -131,7 +143,7 @@ class NaviToTeslaService(
                 level = AnalysisUtil.ToastLevel.WARN,
             )
             AnalysisUtil.logEvent("error_share", eventParam)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "share: 401 after token refresh pkg=$packageName ${shareState()}")
         } catch (e: Exception) {
             AnalysisUtil.error("thread inside error", e)
             makeToast(
@@ -139,10 +151,19 @@ class NaviToTeslaService(
                 level = AnalysisUtil.ToastLevel.ERROR,
             )
             AnalysisUtil.logEvent("error_share", eventParam)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "share: failed pkg=$packageName ${shareState()}")
             AnalysisUtil.sendUnsentReports()
         }
     }
+
+    private suspend fun shareWithTokenRetry(poi: Poi): Boolean =
+        try {
+            share(poi)
+        } catch (_: ForbiddenException) {
+            AnalysisUtil.report("share got 401, expire token and retry")
+            expireToken()
+            share(poi)
+        }
 
     @Throws(IOException::class, ForbiddenException::class)
     suspend fun share(poi: Poi): Boolean {
@@ -196,6 +217,8 @@ class NaviToTeslaService(
         } else {
             TeslaShareByApp(context, poi.packageName).share(payload)
         }
+        // 수동 전송(즐겨찾기·중복 선택)으로 성공한 경우에도 대기 중인 재전송 해제.
+        retryGate.reset()
         return true
     }
 
@@ -288,12 +311,14 @@ class NaviToTeslaService(
                     token = it
                     AnalysisUtil.log("Success refresh access token")
                 }
+            } else {
+                AnalysisUtil.report("refresh token fail http=${newToken.code()}")
             }
             ResponseCloser.closeAll(newToken)
         } catch (e: Exception) {
             AnalysisUtil.warn("refresh token fail", e)
             makeToast(context.getString(R.string.refreshTokenError), AnalysisUtil.ToastLevel.WARN)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "refresh token: request failed")
         }
         if (token == null) {
             AnalysisUtil.warn("fail refresh access token. token is null")
@@ -334,10 +359,11 @@ class NaviToTeslaService(
                     }?.let { vehicles.addAll(it) }
             } else {
                 AnalysisUtil.warn("get vehicle error: $response")
+                AnalysisUtil.report("get vehicle fail http=${response.code()}")
             }
         } catch (e: Exception) {
             AnalysisUtil.warn("get vehicle error", e)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "get vehicle: request failed")
         }
         if (vehicles.isEmpty()) {
             makeToast(text = context.getString(R.string.noVehicle), level = AnalysisUtil.ToastLevel.WARN)
@@ -351,10 +377,28 @@ class NaviToTeslaService(
 
     suspend fun loadVehicleId(): Long = PreferencesUtil.getLong("vehicleId", 0L)
 
+    private suspend fun shareState(): String =
+        try {
+            val hasToken = PreferencesUtil.getString("refreshToken") != null
+            val tokenAgeMin =
+                PreferencesUtil.getLong("tokenUpdated")?.takeIf { hasToken }?.let {
+                    (System.currentTimeMillis() - it) /
+                        60_000L
+                }
+            "shareMode=${PreferencesUtil.getString("shareMode", "app")} hasToken=$hasToken " +
+                "tokenAgeMin=$tokenAgeMin hasVehicle=${loadVehicleId() != 0L}"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            "state=unavailable"
+        }
+
     companion object {
         private val ADDRESS_PATTERN = Pattern.compile("^(?:[가-힣]+\\s[가-힣]+[시군구]|(?:세종시|세종특별시|세종특별자치시)\\s[가-힣\\d]+[읍면동로])\\s")
 
         @Volatile
         private var lastShareAt: Long = 0L
+
+        private val retryGate = ShareRetryGate()
     }
 }

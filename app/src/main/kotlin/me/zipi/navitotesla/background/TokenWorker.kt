@@ -62,7 +62,7 @@ class TokenWorker(
             try {
                 WorkManager.getInstance(context).cancelUniqueWork(WORKER_NAME)
             } catch (e: Exception) {
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "token worker: cancel")
             }
         }
     }

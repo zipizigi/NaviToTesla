@@ -72,7 +72,7 @@ class NaviToTeslaAccessibilityService : AccessibilityService() {
             readers[packageName]?.onEvent(event) { rootInActiveWindow }
         } catch (e: Exception) {
             AnalysisUtil.warn("accessibility error: " + e.message)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "a11y: event type=${event.eventType} pkg=${event.packageName}")
         }
     }
 
@@ -120,7 +120,7 @@ class NaviToTeslaAccessibilityService : AccessibilityService() {
                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
                 info.lastUpdateTime > info.firstInstallTime
             } catch (e: Exception) {
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "a11y: read install info")
                 false
             }
 

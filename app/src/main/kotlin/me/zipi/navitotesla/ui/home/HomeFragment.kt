@@ -430,7 +430,7 @@ class HomeFragment :
                     binding.btnSave.isEnabled = true
                 }
                 AnalysisUtil.error("thread inside error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "home: refresh token and load vehicles")
             }
         }
     }

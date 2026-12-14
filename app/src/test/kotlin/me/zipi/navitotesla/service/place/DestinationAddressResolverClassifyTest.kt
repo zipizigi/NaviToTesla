@@ -51,7 +51,7 @@ class DestinationAddressResolverClassifyTest {
         every { AnalysisUtil.debug(any()) } returns Unit
         every { AnalysisUtil.warn(any()) } returns Unit
         every { AnalysisUtil.logEvent(any(), any()) } returns Unit
-        every { AnalysisUtil.recordException(any()) } returns Unit
+        every { AnalysisUtil.recordException(any(), any()) } returns Unit
 
         // RC 도 mock — Resolver 가 KEY_GOOGLE_PLACE_CHECK_LOOKUP_ENABLED 등을 직접 조회.
         mockkObject(RemoteConfigUtil)
@@ -330,7 +330,7 @@ class DestinationAddressResolverClassifyTest {
 
             assertSame(Searchability.Unknown, DestinationAddressResolver.classify(poi))
             io.mockk.verify { AnalysisUtil.logEvent("places_api_quota_exceeded", any()) }
-            io.mockk.verify(exactly = 0) { AnalysisUtil.recordException(any()) }
+            io.mockk.verify(exactly = 0) { AnalysisUtil.recordException(any(), any()) }
         }
 
     @Test
@@ -354,7 +354,7 @@ class DestinationAddressResolverClassifyTest {
 
             assertSame(Searchability.Unknown, DestinationAddressResolver.classify(poi))
             io.mockk.verify(exactly = 0) { AnalysisUtil.logEvent("places_api_quota_exceeded", any()) }
-            io.mockk.verify { AnalysisUtil.recordException(any()) }
+            io.mockk.verify { AnalysisUtil.recordException(any(), any()) }
         }
 
     private fun enablePrefixFlow() {

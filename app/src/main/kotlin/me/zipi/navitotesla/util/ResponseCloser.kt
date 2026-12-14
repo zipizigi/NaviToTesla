@@ -14,7 +14,7 @@ object ResponseCloser {
         } catch (_: IllegalStateException) {
         } catch (e: Exception) {
             AnalysisUtil.warn("Http response close error", e)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "http: close response code=${response.code()}")
         }
     }
 
@@ -23,7 +23,7 @@ object ResponseCloser {
             response.errorBody()?.close()
         } catch (e: Exception) {
             AnalysisUtil.warn("Http response close error", e)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "http: close error body code=${response.code()}")
         }
     }
 }

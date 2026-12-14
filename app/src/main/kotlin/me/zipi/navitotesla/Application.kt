@@ -58,7 +58,7 @@ class Application : Application() {
             Places.setPlacesAppCheckTokenProvider(FirebaseAppCheckTokenProvider())
             PlacesAutocompleteClient.setClient(Places.createClient(this.applicationContext))
         } catch (e: Exception) {
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "places sdk init")
         }
     }
 

@@ -34,7 +34,7 @@ class FirestorePlaceAutocompleteCacheClientTest {
         every { AnalysisUtil.debug(any()) } returns Unit
         every { AnalysisUtil.warn(any()) } returns Unit
         every { AnalysisUtil.logEvent(any(), any()) } returns Unit
-        every { AnalysisUtil.recordException(any()) } returns Unit
+        every { AnalysisUtil.recordException(any(), any()) } returns Unit
         mockkObject(RemoteConfigUtil)
         every { RemoteConfigUtil.getLong(any()) } returns 0L
 
@@ -68,7 +68,7 @@ class FirestorePlaceAutocompleteCacheClientTest {
                 FirestorePlaceAutocompleteCacheClient.lookup("서울특별시 중구 세종대로 110"),
             )
             verify { AnalysisUtil.logEvent("firestore_permission_denied", any()) }
-            verify(exactly = 0) { AnalysisUtil.recordException(any()) }
+            verify(exactly = 0) { AnalysisUtil.recordException(any(), any()) }
         }
 
     @Test
@@ -84,7 +84,7 @@ class FirestorePlaceAutocompleteCacheClientTest {
 
             assertNull(FirestorePlaceAutocompleteCacheClient.lookup("서울특별시 중구 세종대로 110"))
             verify(exactly = 0) { AnalysisUtil.logEvent("firestore_permission_denied", any()) }
-            verify { AnalysisUtil.recordException(any()) }
+            verify { AnalysisUtil.recordException(any(), any()) }
         }
 
     @Test
@@ -100,7 +100,7 @@ class FirestorePlaceAutocompleteCacheClientTest {
 
             FirestorePlaceAutocompleteCacheClient.cache("서울특별시 중구 세종대로 110", searchable = true)
             verify { AnalysisUtil.logEvent("firestore_permission_denied", any()) }
-            verify(exactly = 0) { AnalysisUtil.recordException(any()) }
+            verify(exactly = 0) { AnalysisUtil.recordException(any(), any()) }
         }
 
     @Test
@@ -112,6 +112,6 @@ class FirestorePlaceAutocompleteCacheClientTest {
 
             assertNull(FirestorePlaceAutocompleteCacheClient.lookup("서울특별시 중구 세종대로 110"))
             verify(exactly = 0) { AnalysisUtil.logEvent("firestore_permission_denied", any()) }
-            verify(exactly = 0) { AnalysisUtil.recordException(any()) }
+            verify(exactly = 0) { AnalysisUtil.recordException(any(), any()) }
         }
 }

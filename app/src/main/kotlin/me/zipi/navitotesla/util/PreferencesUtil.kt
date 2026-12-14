@@ -40,7 +40,7 @@ object PreferencesUtil {
                     )
             }
         } catch (e: Exception) {
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "prefs: init")
         } finally {
             initLatch.countDown()
         }
@@ -59,7 +59,7 @@ object PreferencesUtil {
                 true
             } catch (e: Exception) {
                 AnalysisUtil.warn("remove  error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: remove key=$key")
                 false
             }
         }
@@ -70,7 +70,7 @@ object PreferencesUtil {
                 prefs().edit { clear() }
             } catch (e: Exception) {
                 AnalysisUtil.warn("clear error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: clear")
             }
         }
     }
@@ -85,7 +85,7 @@ object PreferencesUtil {
                 true
             } catch (e: Exception) {
                 AnalysisUtil.warn("put boolean error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: put boolean key=$key")
                 false
             }
         }
@@ -100,7 +100,7 @@ object PreferencesUtil {
                 true
             } catch (e: Exception) {
                 AnalysisUtil.warn("put long error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: put long key=$key")
                 false
             }
         }
@@ -115,7 +115,7 @@ object PreferencesUtil {
                 true
             } catch (e: Exception) {
                 AnalysisUtil.warn("put string error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: put string key=$key")
                 false
             }
         }
@@ -129,7 +129,7 @@ object PreferencesUtil {
                 prefs().getString(key, defaultValue)
             } catch (e: Exception) {
                 AnalysisUtil.warn("get string error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: get string key=$key")
                 defaultValue
             }
         }
@@ -142,7 +142,7 @@ object PreferencesUtil {
             prefs().getString(key, defaultValue)
         } catch (e: Exception) {
             AnalysisUtil.warn("get string error", e)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "prefs: get string sync key=$key")
             defaultValue
         }
 
@@ -154,7 +154,7 @@ object PreferencesUtil {
             prefs().getBoolean(key, defaultValue)
         } catch (e: Exception) {
             AnalysisUtil.warn("get boolean error", e)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "prefs: get boolean sync key=$key")
             defaultValue
         }
 
@@ -169,7 +169,7 @@ object PreferencesUtil {
                 prefs().getBoolean(key, defaultValue)
             } catch (e: Exception) {
                 AnalysisUtil.warn("get boolean error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: get boolean key=$key")
                 defaultValue
             }
         }
@@ -181,7 +181,7 @@ object PreferencesUtil {
                 if (result == -1L) null else result
             } catch (e: Exception) {
                 AnalysisUtil.warn("get long error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: get long key=$key")
                 null
             }
         }
@@ -192,7 +192,7 @@ object PreferencesUtil {
             if (result == -1L) null else result
         } catch (e: Exception) {
             AnalysisUtil.warn("get long error", e)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "prefs: get long sync key=$key")
             null
         }
 
@@ -205,7 +205,7 @@ object PreferencesUtil {
                 prefs().getLong(key, defaultValue)
             } catch (e: Exception) {
                 AnalysisUtil.warn("get long error", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "prefs: get long key=$key")
                 defaultValue
             }
         }

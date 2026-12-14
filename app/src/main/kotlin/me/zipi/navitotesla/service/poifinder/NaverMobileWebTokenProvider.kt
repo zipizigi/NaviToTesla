@@ -52,13 +52,13 @@ object NaverMobileWebTokenProvider {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "naver fusion: issue access token")
                 return null
             }
         val token = response.body()?.accessToken?.takeIf { it.isNotEmpty() }
         ResponseCloser.closeAll(response)
         if (token == null) {
-            AnalysisUtil.warn("naver fusion token issue failed: ${response.code()}")
+            AnalysisUtil.report("naver fusion token issue failed: ${response.code()}")
             cookie = null
             return null
         }
@@ -78,7 +78,7 @@ object NaverMobileWebTokenProvider {
                             ?.substringBefore(";")
                             ?.takeIf { it.isNotEmpty() }
                     if (issued == null) {
-                        AnalysisUtil.warn("naver mobileweb cookie not issued: ${res.code}")
+                        AnalysisUtil.report("naver mobileweb cookie not issued: ${res.code}")
                     } else {
                         cookie = issued
                         cookieIssuedAt = System.currentTimeMillis()
@@ -88,7 +88,7 @@ object NaverMobileWebTokenProvider {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "naver fusion: issue cookie")
                 null
             }
         }

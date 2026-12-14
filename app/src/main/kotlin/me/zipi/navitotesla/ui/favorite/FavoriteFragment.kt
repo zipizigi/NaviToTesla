@@ -135,7 +135,7 @@ class FavoriteFragment :
                     try {
                         naviToTeslaService.share(poiEntity.toPoi())
                     } catch (e: Exception) {
-                        AnalysisUtil.recordException(e)
+                        AnalysisUtil.recordException(e, "favorite: share")
                     }
                 }
             }.setNegativeButton(getString(R.string.cancel)) { _: DialogInterface?, _: Int -> }
@@ -188,7 +188,7 @@ class FavoriteFragment :
             try {
                 AppRepository.getInstance().clearAllPoi()
             } catch (e: Exception) {
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "favorite: clear recent")
             }
             updatePoiAddress()
         }
