@@ -52,6 +52,8 @@ class TMapPoiFinder : PoiFinder {
         return listPoi
     }
 
+    override fun stripNameTag(name: String): String = name.replace(NAME_TAG, "").trimEnd()
+
     override fun ignoreReason(
         notificationTitle: String,
         notificationText: String,
@@ -63,6 +65,9 @@ class TMapPoiFinder : PoiFinder {
         }
 
     companion object {
+        // 오픈 API 는 일부 POI 이름 끝에 업종·노선을 붙임: "가게[중식]", "서울역[공항철도]", "휴게소[경부선]"
+        private val NAME_TAG = Regex("\\[[^\\[\\]]+\\]$")
+
         private val tMapApi =
             Retrofit
                 .Builder()
