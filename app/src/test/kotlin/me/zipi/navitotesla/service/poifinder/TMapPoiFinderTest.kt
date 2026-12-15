@@ -59,4 +59,14 @@ class TMapPoiFinderTest {
         assertEquals(IgnoreReason.TITLE_MISMATCH, finder.ignoreReason("일반 알림", "내 위치 > 강남역"))
         assertEquals(null, finder.ignoreReason("경로주행", "내 위치 > 강남역"))
     }
+
+    @Test
+    fun `stripNameTag 이름 끝의 대괄호 꼬리표만 제거`() {
+        assertEquals("가나다반점 역삼점", finder.stripNameTag("가나다반점 역삼점[중식]"))
+        assertEquals("서울역", finder.stripNameTag("서울역[GTX-A]"))
+        assertEquals("매송휴게소 목포방향", finder.stripNameTag("매송휴게소 목포방향[서해안선]"))
+        assertEquals("스타필드 하남", finder.stripNameTag("스타필드 하남"))
+        assertEquals("센트럴시티터미널 주차장(호텔방면)", finder.stripNameTag("센트럴시티터미널 주차장(호텔방면)"))
+        assertEquals("[공영]주차장", finder.stripNameTag("[공영]주차장"))
+    }
 }
