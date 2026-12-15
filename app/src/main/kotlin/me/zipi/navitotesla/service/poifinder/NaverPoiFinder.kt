@@ -38,6 +38,7 @@ class NaverPoiFinder : PoiFinder {
         val poiList = mutableListOf<Poi>()
         val response = naverMapApi.search(poiName)
         if (!response.isSuccessful || response.body() == null) {
+            AnalysisUtil.report("naver api error http=${response.code()}")
             AnalysisUtil.warn("naver api error: " + response.errorBody()?.string().orEmpty())
         }
         response.body()?.items?.let { items ->
@@ -62,6 +63,7 @@ class NaverPoiFinder : PoiFinder {
         val credentials = NaverMobileWebTokenProvider.credentials(naverFusionSearchApi) ?: return poiList
         val response = naverFusionSearchApi.search(credentials.cookieHeader, credentials.accessToken, poiName)
         if (!response.isSuccessful || response.body() == null) {
+            AnalysisUtil.report("naver fusion search error http=${response.code()}")
             AnalysisUtil.warn("naver fusion search error: " + response.errorBody()?.string().orEmpty())
         }
         response.body()?.items?.let { items ->

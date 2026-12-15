@@ -96,12 +96,15 @@ object AppUpdaterUtil {
                         )
 
                     if (response.code() == 403) {
-                        AnalysisUtil.warn("github api rate limit exceed")
+                        AnalysisUtil.report("github api rate limit exceed")
                     } else if (!response.isSuccessful || response.body() == null) {
                         AnalysisUtil.warn("github api call fail. Http code: " + response.code())
                         response.errorBody()?.string()?.let {
                             AnalysisUtil.warn(it)
-                            AnalysisUtil.recordException(RuntimeException())
+                            AnalysisUtil.recordException(
+                                RuntimeException("github releases api fail http=${response.code()}"),
+                                "update: list releases",
+                            )
                         }
                     } else {
                         release = response.body()?.firstOrNull { it.isPreRelease != true }
@@ -138,7 +141,7 @@ object AppUpdaterUtil {
                     ResponseCloser.closeAll(response)
                 } catch (e: Exception) {
                     AnalysisUtil.warn("error update dialog show", e)
-                    AnalysisUtil.recordException(e)
+                    AnalysisUtil.recordException(e, "update: show dialog")
                 }
             }
         } catch (e: NullPointerException) {
@@ -175,7 +178,7 @@ object AppUpdaterUtil {
                     return
                 } catch (e: ActivityNotFoundException) {
                     AnalysisUtil.warn("play store is installed, but launch error")
-                    AnalysisUtil.recordException(e)
+                    AnalysisUtil.recordException(e, "update: launch play store")
                 }
             }
             if (BuildConfig.BUILD_MODE != "playstore") {
@@ -207,7 +210,7 @@ object AppUpdaterUtil {
             clearDoNotShow()
         } catch (e: Exception) {
             AnalysisUtil.warn("fail update", e)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "update: start buildMode=${BuildConfig.BUILD_MODE}")
         }
     }
 
@@ -238,7 +241,7 @@ object AppUpdaterUtil {
                 }
             } catch (e: Exception) {
                 AnalysisUtil.warn("getLatestVersion fail", e)
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "update: get latest version")
             }
             return@withContext "1.0"
         }
@@ -265,7 +268,7 @@ object AppUpdaterUtil {
         try {
             version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
         } catch (e: Exception) {
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "update: get current version")
         }
         return version
     }

@@ -45,30 +45,33 @@ class TeslaShareByApi(
             AnalysisUtil.log("send_success")
             AnalysisUtil.logEvent("share_by_api_success", eventParam(packageName, payload))
         } else {
+            // errorBody 는 한 번만 읽을 수 있음.
+            val errorBody = response.errorBody()?.string()
+            val failure = ShareFailure.of(response.code(), result, errorBody)
             AnalysisUtil.warn(response.toString())
             AnalysisUtil.makeToast(
                 context = context,
                 text = context.getString(R.string.sendDestinationFail) + (result?.errorDescription ?: ""),
                 level = AnalysisUtil.ToastLevel.WARN,
             )
-
-            AnalysisUtil.warn("send_fail")
-            if (result?.errorDescription != null) {
-                AnalysisUtil.warn("errorDescription: " + result.errorDescription)
+            AnalysisUtil.report("send_fail ${failure.summary} mode=${payload.mode} viaUrl=${payload.viaUrl}")
+            if (!errorBody.isNullOrEmpty()) {
+                AnalysisUtil.warn("Http error response: $errorBody")
             }
-            if (!response.isSuccessful) {
-                AnalysisUtil.warn("Http response code: " + response.code())
-                response.errorBody()?.string()?.let { AnalysisUtil.warn("Http error response: $it") }
+            AnalysisUtil.logEvent(
+                "share_by_api_fail",
+                eventParam(packageName, payload).apply {
+                    putString("http", response.code().toString())
+                    putString("reason", failure.reason)
+                },
+            )
+            ResponseCloser.closeAll(response)
+            // 기록은 호출부 한 곳에서.
+            throw if (response.code() == 401) {
+                ForbiddenException(401, failure.summary)
+            } else {
+                RuntimeException("Send address fail ${failure.summary}")
             }
-            val exception: RuntimeException =
-                if (response.code() == 401) {
-                    ForbiddenException(401, response.errorBody()?.string() ?: "")
-                } else {
-                    RuntimeException("Send address fail")
-                }
-            AnalysisUtil.logEvent("share_by_api_fail", eventParam(packageName, payload))
-            AnalysisUtil.recordException(exception)
-            throw exception
         }
         ResponseCloser.closeAll(response)
     }

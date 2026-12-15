@@ -33,6 +33,7 @@ import retrofit2.Response
 import java.io.IOException
 import java.util.Locale
 import java.util.regex.Pattern
+import kotlin.coroutines.cancellation.CancellationException
 
 class NaviToTeslaService(
     context: Context,
@@ -78,7 +79,7 @@ class NaviToTeslaService(
                     try {
                         share(poi)
                     } catch (_: ForbiddenException) {
-                        AnalysisUtil.warn("force expire token and retry...")
+                        AnalysisUtil.report("share got 401, expire token and retry")
                         expireToken()
                         share(poi)
                     }
@@ -117,7 +118,7 @@ class NaviToTeslaService(
             }
         } catch (e: NotSupportedNaviException) {
             AnalysisUtil.logEvent("unsupported_navi", eventParam)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "share: unsupported navi pkg=$packageName")
             makeToast(
                 text = context.getString(R.string.sendDestinationFail) + "\n" + context.getString(R.string.unsupportedNavi),
                 level = AnalysisUtil.ToastLevel.WARN,
@@ -131,7 +132,7 @@ class NaviToTeslaService(
                 level = AnalysisUtil.ToastLevel.WARN,
             )
             AnalysisUtil.logEvent("error_share", eventParam)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "share: 401 after token refresh pkg=$packageName ${shareState()}")
         } catch (e: Exception) {
             AnalysisUtil.error("thread inside error", e)
             makeToast(
@@ -139,7 +140,7 @@ class NaviToTeslaService(
                 level = AnalysisUtil.ToastLevel.ERROR,
             )
             AnalysisUtil.logEvent("error_share", eventParam)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "share: failed pkg=$packageName ${shareState()}")
             AnalysisUtil.sendUnsentReports()
         }
     }
@@ -288,12 +289,14 @@ class NaviToTeslaService(
                     token = it
                     AnalysisUtil.log("Success refresh access token")
                 }
+            } else {
+                AnalysisUtil.report("refresh token fail http=${newToken.code()}")
             }
             ResponseCloser.closeAll(newToken)
         } catch (e: Exception) {
             AnalysisUtil.warn("refresh token fail", e)
             makeToast(context.getString(R.string.refreshTokenError), AnalysisUtil.ToastLevel.WARN)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "refresh token: request failed")
         }
         if (token == null) {
             AnalysisUtil.warn("fail refresh access token. token is null")
@@ -334,10 +337,11 @@ class NaviToTeslaService(
                     }?.let { vehicles.addAll(it) }
             } else {
                 AnalysisUtil.warn("get vehicle error: $response")
+                AnalysisUtil.report("get vehicle fail http=${response.code()}")
             }
         } catch (e: Exception) {
             AnalysisUtil.warn("get vehicle error", e)
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "get vehicle: request failed")
         }
         if (vehicles.isEmpty()) {
             makeToast(text = context.getString(R.string.noVehicle), level = AnalysisUtil.ToastLevel.WARN)
@@ -350,6 +354,22 @@ class NaviToTeslaService(
     }
 
     suspend fun loadVehicleId(): Long = PreferencesUtil.getLong("vehicleId", 0L)
+
+    private suspend fun shareState(): String =
+        try {
+            val hasToken = PreferencesUtil.getString("refreshToken") != null
+            val tokenAgeMin =
+                PreferencesUtil.getLong("tokenUpdated")?.takeIf { hasToken }?.let {
+                    (System.currentTimeMillis() - it) /
+                        60_000L
+                }
+            "shareMode=${PreferencesUtil.getString("shareMode", "app")} hasToken=$hasToken " +
+                "tokenAgeMin=$tokenAgeMin hasVehicle=${loadVehicleId() != 0L}"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            "state=unavailable"
+        }
 
     companion object {
         private val ADDRESS_PATTERN = Pattern.compile("^(?:[가-힣]+\\s[가-힣]+[시군구]|(?:세종시|세종특별시|세종특별자치시)\\s[가-힣\\d]+[읍면동로])\\s")

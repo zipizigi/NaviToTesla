@@ -22,5 +22,6 @@ class TeslaApiResponse {
     data class Result(
         var result: Boolean?,
         var queued: Boolean? = null,
+        var reason: String? = null,
     )
 }

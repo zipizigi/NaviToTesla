@@ -28,6 +28,7 @@ class KakaoPoiFinder : PoiFinder {
         val poiList = mutableListOf<Poi>()
         val response = kakaoMapApi.search(poiName)
         if (!response.isSuccessful || response.body() == null) {
+            AnalysisUtil.report("Kakao api error http=${response.code()}")
             AnalysisUtil.warn("Kakao api error: " + response.errorBody()?.string().orEmpty())
         }
         response.body()?.let { body ->

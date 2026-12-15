@@ -175,7 +175,7 @@ class AppRepository private constructor(
         try {
             database.poiAddressDao().deleteExpired(expireDate)
         } catch (e: Exception) {
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "db: clear expired poi")
         }
     }
 

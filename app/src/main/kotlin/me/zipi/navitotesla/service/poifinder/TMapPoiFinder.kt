@@ -32,6 +32,7 @@ class TMapPoiFinder : PoiFinder {
         val listPoi = mutableListOf<Poi>()
         val response = tMapApi.search(poiName)
         if (!response.isSuccessful || response.body() == null) {
+            AnalysisUtil.report("Tmap api error http=${response.code()}")
             AnalysisUtil.warn("Tmap api error: " + response.errorBody()?.string().orEmpty())
         }
         if (response.isSuccessful && response.body()?.searchPoiInfo != null) {

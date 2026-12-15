@@ -118,7 +118,7 @@ object FirestorePlaceAutocompleteCacheClient : PlaceAutocompleteCacheClient {
         if (isPermissionDenied(e)) {
             AnalysisUtil.logEvent("firestore_permission_denied", Bundle().apply { putString("op", op) })
         } else {
-            AnalysisUtil.recordException(e)
+            AnalysisUtil.recordException(e, "firestore: $op")
         }
     }
 

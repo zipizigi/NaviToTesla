@@ -196,7 +196,7 @@ class FavoriteDialogFragment :
                     )
                 favoriteDialogViewModel.poiList.postValue(pois)
             } catch (e: Exception) {
-                AnalysisUtil.recordException(e)
+                AnalysisUtil.recordException(e, "favorite: search destination")
             }
         }
     }
