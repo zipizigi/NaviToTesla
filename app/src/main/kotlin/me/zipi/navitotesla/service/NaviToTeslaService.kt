@@ -21,7 +21,6 @@ import me.zipi.navitotesla.service.place.DestinationAddressResolver
 import me.zipi.navitotesla.service.poifinder.IgnoreReason
 import me.zipi.navitotesla.service.poifinder.PoiFinderFactory
 import me.zipi.navitotesla.service.share.SendPlanner
-import me.zipi.navitotesla.service.share.ShareRetryGate
 import me.zipi.navitotesla.service.share.TeslaShareByApi
 import me.zipi.navitotesla.service.share.TeslaShareByApp
 import me.zipi.navitotesla.ui.poi.PoiSelectionOverlay
@@ -54,7 +53,6 @@ class NaviToTeslaService(
      */
     suspend fun notificationClear() {
         PreferencesUtil.put("lastAddress", "")
-        retryGate.reset()
         PoiFinderFactory.clearAllCapturedDestinations()
     }
 
@@ -75,27 +73,18 @@ class NaviToTeslaService(
         try {
             appRepository.clearExpiredPoi()
             val poi = getPoi(packageName, notificationTitle, notificationText)
-            val address = poi.getRoadAddress()
             val lastAddress = PreferencesUtil.getString("lastAddress", "")
-            val retryAttempt = if (lastAddress == address) retryGate.acquireRetry(address, System.currentTimeMillis()) else null
-            if (lastAddress != address || retryAttempt != null) {
-                if (retryAttempt != null) {
-                    AnalysisUtil.report("retry share after failure #$retryAttempt pkg=$packageName")
-                    AnalysisUtil.logEvent("share_retry", eventParam)
-                }
+            if (lastAddress != poi.getRoadAddress()) {
                 val sent =
                     try {
-                        shareWithTokenRetry(poi)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        retryGate.onFailure(address, System.currentTimeMillis())
-                        throw e
+                        share(poi)
+                    } catch (_: ForbiddenException) {
+                        AnalysisUtil.report("share got 401, expire token and retry")
+                        expireToken()
+                        share(poi)
                     }
                 if (sent) {
                     PoiFinderFactory.getPoiFinder(packageName).consumeCapturedDestination()
-                } else if (!poi.isAddressEmpty()) {
-                    retryGate.onFailure(address, System.currentTimeMillis())
                 }
             } else {
                 val deltaMs = if (lastShareAt > 0L) System.currentTimeMillis() - lastShareAt else -1L
@@ -156,15 +145,6 @@ class NaviToTeslaService(
         }
     }
 
-    private suspend fun shareWithTokenRetry(poi: Poi): Boolean =
-        try {
-            share(poi)
-        } catch (_: ForbiddenException) {
-            AnalysisUtil.report("share got 401, expire token and retry")
-            expireToken()
-            share(poi)
-        }
-
     @Throws(IOException::class, ForbiddenException::class)
     suspend fun share(poi: Poi): Boolean {
         if (poi.isAddressEmpty()) {
@@ -217,8 +197,6 @@ class NaviToTeslaService(
         } else {
             TeslaShareByApp(context, poi.packageName).share(payload)
         }
-        // 수동 전송(즐겨찾기·중복 선택)으로 성공한 경우에도 대기 중인 재전송 해제.
-        retryGate.reset()
         return true
     }
 
@@ -398,7 +376,5 @@ class NaviToTeslaService(
 
         @Volatile
         private var lastShareAt: Long = 0L
-
-        private val retryGate = ShareRetryGate()
     }
 }
