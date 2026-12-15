@@ -25,9 +25,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import me.zipi.navitotesla.AppRepository
 import me.zipi.navitotesla.R
+import me.zipi.navitotesla.exception.ForbiddenException
 import me.zipi.navitotesla.model.Poi
 import me.zipi.navitotesla.service.NaviToTeslaService
+import me.zipi.navitotesla.util.AnalysisUtil
 import java.lang.ref.WeakReference
+import kotlin.coroutines.cancellation.CancellationException
 
 object PoiSelectionOverlay {
     private var windowManager: WindowManager? = null
@@ -118,8 +121,20 @@ object PoiSelectionOverlay {
                     dismiss()
                     if (AppRepository.isInitialized()) {
                         CoroutineScope(Dispatchers.IO).launch {
-                            AppRepository.getInstance().savePoi(selectedPoi, false)
-                            NaviToTeslaService(appContext).share(selectedPoi)
+                            try {
+                                AppRepository.getInstance().savePoi(selectedPoi, false)
+                                NaviToTeslaService(appContext).share(selectedPoi)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                val reason = if (e is ForbiddenException) R.string.authFail else R.string.apiError
+                                AnalysisUtil.makeToast(
+                                    context = appContext,
+                                    text = appContext.getString(R.string.sendDestinationFail) + "\n" + appContext.getString(reason),
+                                    level = AnalysisUtil.ToastLevel.ERROR,
+                                )
+                                AnalysisUtil.recordException(e, "share: duplicate poi selection pkg=${selectedPoi.packageName}")
+                            }
                         }
                     }
                 }
