@@ -67,4 +67,17 @@ class ShareFailureTest {
         assertEquals("http=500", ShareFailure.of(500, null, null).summary)
         assertEquals("http=500", ShareFailure.of(500, null, "").summary)
     }
+
+    @Test
+    fun `지오코딩 실패 응답 요약과 판별`() {
+        val errorBody = """{"response":null,"error":"share_failed","error_description":"google_geocoding_api_error"}"""
+
+        assertEquals(
+            "http=400 error=share_failed errorDescription=google_geocoding_api_error",
+            ShareFailure.of(400, null, errorBody).summary,
+        )
+        assertEquals(true, ShareFailure.isGeocodingError(errorBody))
+        assertEquals(false, ShareFailure.isGeocodingError("""{"response":null,"error":"vehicle unavailable","error_description":""}"""))
+        assertEquals(false, ShareFailure.isGeocodingError(null))
+    }
 }

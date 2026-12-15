@@ -31,10 +31,25 @@ class TeslaShareByApi(
             return
         }
         AnalysisUtil.log("share using tesla api share")
-        val appRepository = AppRepository.getInstance()
+        val teslaApi = AppRepository.getInstance().teslaApi
 
-        val response: Response<TeslaApiResponse.ObjectType<TeslaApiResponse.Result>> =
-            appRepository.teslaApi.share(vehicleId, ShareRequest(payload.sendText))
+        val attempt =
+            withGeocodingRetry {
+                val response = teslaApi.share(vehicleId, ShareRequest(payload.sendText))
+                // errorBody 는 한 번만 읽을 수 있음.
+                Attempt(response, response.errorBody()?.string())
+            }
+        val response = attempt.response
+        val errorBody = attempt.errorBody
+        if (attempt.retries > 0) {
+            AnalysisUtil.logEvent(
+                "share_by_api_geocoding_retry",
+                eventParam(packageName, payload).apply {
+                    putString("retries", attempt.retries.toString())
+                    putString("recovered", (!ShareFailure.isGeocodingError(errorBody)).toString())
+                },
+            )
+        }
 
         val result = response.body().takeIf { response.isSuccessful }
         if (result != null && result.error == null && (result.response?.result == true)) {
@@ -45,8 +60,6 @@ class TeslaShareByApi(
             AnalysisUtil.log("send_success")
             AnalysisUtil.logEvent("share_by_api_success", eventParam(packageName, payload))
         } else {
-            // errorBody 는 한 번만 읽을 수 있음.
-            val errorBody = response.errorBody()?.string()
             val failure = ShareFailure.of(response.code(), result, errorBody)
             AnalysisUtil.warn(response.toString())
             AnalysisUtil.makeToast(
@@ -74,5 +87,29 @@ class TeslaShareByApi(
             }
         }
         ResponseCloser.closeAll(response)
+    }
+
+    internal data class Attempt(
+        val response: Response<TeslaApiResponse.ObjectType<TeslaApiResponse.Result>>,
+        val errorBody: String?,
+        val retries: Int = 0,
+    )
+
+    companion object {
+        private val GEOCODING_RETRY_DELAYS_MS = listOf(1_000L, 3_000L)
+
+        internal suspend fun withGeocodingRetry(request: suspend () -> Attempt): Attempt {
+            var attempt = request()
+            var retries = 0
+            for (delayMs in GEOCODING_RETRY_DELAYS_MS) {
+                if (!ShareFailure.isGeocodingError(attempt.errorBody)) break
+                AnalysisUtil.report("send_fail http=${attempt.response.code()} geocoding error, retry in ${delayMs}ms")
+                ResponseCloser.closeAll(attempt.response)
+                delay(delayMs)
+                attempt = request()
+                retries++
+            }
+            return attempt.copy(retries = retries)
+        }
     }
 }

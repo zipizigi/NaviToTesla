@@ -17,6 +17,9 @@ internal class ShareFailure private constructor(
         private const val FIELD_MAX = 200
         private val WHITESPACE = Regex("\\s+")
 
+        /** Tesla 서버가 주소를 좌표로 바꾸다 실패한 응답. 같은 요청이 나중에는 성공하는 일시 오류. */
+        fun isGeocodingError(errorBody: String?): Boolean = errorBody?.contains("google_geocoding_api_error") == true
+
         fun of(
             httpCode: Int,
             body: TeslaApiResponse.ObjectType<TeslaApiResponse.Result>?,
