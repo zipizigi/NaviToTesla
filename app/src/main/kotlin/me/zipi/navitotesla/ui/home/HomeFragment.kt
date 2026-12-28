@@ -115,7 +115,9 @@ class HomeFragment :
         loadSendModeRadios()
 
         lifecycleScope.launch(Dispatchers.Default) {
-            permissionGrantedCheck()
+            if (PreferencesUtil.isAvailable()) {
+                permissionGrantedCheck()
+            }
         }
         return root
     }
@@ -123,6 +125,8 @@ class HomeFragment :
     override fun onResume() {
         super.onResume()
         lifecycleScope.launch {
+            // 저장소를 못 읽으면 기본값으로 권한·안내 창이 떠서 MainActivity 의 초기화 안내를 가림.
+            if (!PreferencesUtil.isAvailable()) return@launch
             accessibilityGrantedCheck()
             bindAccessibilityGuide()
             permissionNotificationListenerGrantedCheck()
