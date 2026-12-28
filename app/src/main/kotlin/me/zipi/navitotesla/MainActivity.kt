@@ -2,22 +2,29 @@ package me.zipi.navitotesla
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import androidx.navigation.NavController
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.NavigationUI.setupWithNavController
+import kotlinx.coroutines.launch
 import me.zipi.navitotesla.databinding.ActivityMainBinding
 import me.zipi.navitotesla.ui.home.HomeFragment
 import me.zipi.navitotesla.util.AnalysisUtil
+import me.zipi.navitotesla.util.PreferencesUtil
 import me.zipi.navitotesla.util.RelaunchNotifier
 
 class MainActivity : AppCompatActivity() {
     private var navController: NavController? = null
+    private var prefsResetDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,6 +39,41 @@ class MainActivity : AppCompatActivity() {
         setupWithNavController(binding.navView, controller)
         RelaunchNotifier.cancel(this)
         receivedNotification(intent)
+        lifecycleScope.launch {
+            if (!PreferencesUtil.isAvailable()) {
+                withStarted { showPrefsResetDialog() }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        prefsResetDialog?.dismiss()
+        prefsResetDialog = null
+        super.onDestroy()
+    }
+
+    private fun showPrefsResetDialog() {
+        prefsResetDialog =
+            AlertDialog
+                .Builder(this)
+                .setTitle(R.string.dialogPrefsResetTitle)
+                .setMessage(R.string.dialogPrefsResetMessage)
+                .setCancelable(false)
+                .setPositiveButton(R.string.dialogPrefsResetConfirm) { _, _ -> resetPrefs() }
+                .setNegativeButton(R.string.later) { _, _ -> }
+                .show()
+    }
+
+    private fun resetPrefs() {
+        lifecycleScope.launch {
+            if (PreferencesUtil.reset(applicationContext)) {
+                AnalysisUtil.log("prefs reset by user")
+                AnalysisUtil.logEvent("prefs_reset", Bundle())
+                recreate()
+            } else {
+                Toast.makeText(this@MainActivity, R.string.prefsResetFailed, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     // edge-to-edge: 콘텐츠는 상태바 아래, BottomNav 는 네비바 위로 두어 현재 룩을 유지한다.

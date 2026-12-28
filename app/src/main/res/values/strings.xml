@@ -135,4 +135,8 @@
     <string name="a11yShowGuideAgain">Show again</string>
     <string name="later">Later</string>
     <string name="a11yShowGuideAgainDone">The integration notice will appear on the Home screen again.</string>
+    <string name="dialogPrefsResetTitle">Can\'t read app data</string>
+    <string name="dialogPrefsResetMessage">Your saved settings are damaged, so the app can\'t be used.\nResetting makes it usable again. Reset now?\n\nYour Tesla token and all settings will be deleted, and you will need to register the token again.</string>
+    <string name="dialogPrefsResetConfirm">Reset</string>
+    <string name="prefsResetFailed">Reset failed. Please uninstall and reinstall the app.</string>
 </resources>
