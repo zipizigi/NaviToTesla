@@ -84,6 +84,7 @@
     <string name="accessibilityService">접근성 서비스</string>
     <string name="disableAccessibility">접근성 서비스를 비활성화했습니다. 일부 내비게이션의 목적지는 더 이상 전송되지 않습니다.\n접근성 서비스 자체는 Android 설정에서 끌 수 있습니다.</string>
     <string name="guidePermissionDeny">안드로이드 설정 앱에서 언제든지 다시 권한을 부여할 수 있습니다.</string>
+    <string name="openAppSettings">설정</string>
     <string name="guideGrantNotificationPermission">알림 권한을 추가하면 Navi to Tesla가 동작할 때 관련 알림을 받을 수 있습니다. </string>
     <string name="duplicatePoiSelection">중복 목적지 처리</string>
     <string name="guideDuplicatePoiSelection">목적지가 여러개 있을 경우, 처리할 방법을 선택합니다. 선택창 표시를 선택할 경우 주소를 직접 선택할 수 있습니다.</string>

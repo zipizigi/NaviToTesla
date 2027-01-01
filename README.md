@@ -186,10 +186,10 @@ Tesla API를 통한 목적지 전송(Tesla Api 모드)에도 사용된다.
 이 기능을 사용하지 않으면 블루투스 권한은 불필요하다.
 Android 11 이하에서는 `BLUETOOTH`, Android 12 이상에서는 `BLUETOOTH_CONNECT` 권한을 사용한다.
 
-### 저장소 권한 (Android 12 이하)
+### 저장소 권한 (_nostore 버전, Android 9 이하)
 
-오류 로그 파일을 기기 내부 저장소에 저장할 때 사용한다.
-Android 13 이상에서는 요청하지 않는다.
+자동 업데이트에서 apk를 내려받을 때 사용한다.
+Play Store 버전과 Android 10 이상에서는 요청하지 않는다.
 
 ## 정책 문서
 

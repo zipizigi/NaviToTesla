@@ -7,6 +7,8 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,7 +47,7 @@ object AccessibilityDisclosure {
             .setPositiveButton(activity.getString(R.string.a11yDetail)) { _, _ -> show(activity, onFinished) }
             .setNegativeButton(activity.getString(R.string.later)) { _, _ -> onFinished?.invoke(false) }
             .create()
-            .also { track(it) }
+            .also { track(activity, it) }
 
     fun show(
         activity: FragmentActivity,
@@ -59,7 +61,7 @@ object AccessibilityDisclosure {
             .setPositiveButton(activity.getString(R.string.allow)) { _, _ -> grant(activity, onFinished) }
             .setNegativeButton(activity.getString(R.string.deny)) { _, _ -> decline(activity, onFinished) }
             .create()
-            .also { track(it) }
+            .also { track(activity, it) }
 
     /** Activity 에서 열면 같은 태스크에 쌓아 뒤로가기로 앱에 돌아오게 한다. */
     fun openSettings(context: Context) {
@@ -101,7 +103,20 @@ object AccessibilityDisclosure {
         PreferencesUtil.put(KEY_GUIDE_DISMISSED, false)
     }
 
-    private fun track(created: AlertDialog) {
+    /** 화면이 사라질 때 창을 닫아 둔다. 남겨 두면 창이 없어진 뒤에도 표시 중으로 읽힌다. */
+    private fun track(
+        activity: FragmentActivity,
+        created: AlertDialog,
+    ) {
+        val dismissOnDestroy =
+            object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) = created.dismiss()
+            }
+        activity.lifecycle.addObserver(dismissOnDestroy)
+        created.setOnDismissListener {
+            activity.lifecycle.removeObserver(dismissOnDestroy)
+            if (dialog === created) dialog = null
+        }
         dialog = created
         created.show()
     }
