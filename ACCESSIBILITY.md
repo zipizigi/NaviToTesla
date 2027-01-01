@@ -43,6 +43,7 @@ Navi to Tesla 는 특정 내비게이션의 목적지를 가져오기 위해 And
 
 - 목적지를 주소·좌표로 변환하기 위해 카카오 로컬 검색, 네이버 지도·검색 API를 호출합니다.
 - 변환된 주소를 차량 내비게이션에서 검색할 수 있는지 확인하기 위해 Google Places API를 호출합니다.
+- 위 확인 결과를 재사용하는 기능이 켜진 경우, 주소의 해시값과 확인 결과(검색 가능 여부, Google 장소 ID)를 Google Firebase(Firestore)에 저장·조회합니다. 주소 원문과 목적지명은 저장하지 않습니다.
 - 변환된 목적지는 고객 본인 소유의 Tesla 차량으로 전송합니다. 사용자가 등록한 본인 차량에만 전송됩니다.
 - 그 외 어떤 서버나 제3자에도 전송·공유하지 않습니다.
 
@@ -108,6 +109,7 @@ These apps offer no way to obtain the destination without the accessibility serv
 
 - The Kakao Local Search and Naver Map/Search APIs are called to resolve the destination into an address and coordinates.
 - The Google Places API is called to check whether the resolved address is searchable in the vehicle navigation.
+- When the feature that reuses the result of the check above is enabled, a hash of the address and the check result (searchable or not, Google place ID) are stored in and looked up from Google Firebase (Firestore). The address text and destination name are not stored.
 - The resolved destination is sent to the Tesla vehicle owned by the user, and only to the vehicle the user has registered.
 - The destination is not sent or shared with any other server or third party.
 
