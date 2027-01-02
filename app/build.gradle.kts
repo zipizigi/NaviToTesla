@@ -97,7 +97,6 @@ dependencies {
     implementation(libs.androidx.security.crypto)
 
     implementation(libs.androidAppUpdateLibrary)
-    implementation(libs.keyboardvisibilityevent)
     implementation(libs.gson)
     implementation(libs.androidx.work.runtime.ktx)
 

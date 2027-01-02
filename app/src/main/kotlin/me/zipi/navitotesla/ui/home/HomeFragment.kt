@@ -48,8 +48,6 @@ import me.zipi.navitotesla.util.AppUpdaterUtil
 import me.zipi.navitotesla.util.PreferencesUtil
 import me.zipi.navitotesla.util.RuntimePermissions
 import me.zipi.navitotesla.util.TeslaAppDetector
-import net.yslibrary.android.keyboardvisibilityevent.KeyboardVisibilityEvent.setEventListener
-import net.yslibrary.android.keyboardvisibilityevent.KeyboardVisibilityEventListener
 
 class HomeFragment :
     Fragment(),
@@ -94,12 +92,6 @@ class HomeFragment :
         }
         binding.txtAccessToken.movementMethod = ScrollingMovementMethod()
         binding.radioGroupShareMode.addOnButtonCheckedListener(this)
-        setEventListener(
-            requireActivity(),
-            KeyboardVisibilityEventListener { isOpen: Boolean ->
-                binding.txtVersion.visibility = if (isOpen) View.INVISIBLE else View.VISIBLE
-            },
-        )
         binding.btnSave.setOnClickListener(this)
         binding.btnPaste.setOnClickListener(this)
         binding.btnTokenClear.setOnClickListener(this)
