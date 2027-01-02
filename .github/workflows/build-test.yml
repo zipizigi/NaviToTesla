@@ -39,11 +39,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: 25.0.5+100000002.0.LTS
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       - name: ktlint
-        uses: ScaCap/action-ktlint@master
-        with:
-          github_token: ${{ secrets.github_token }}
-          ktlint_version: 1.8.0
-          file_glob: '!**/src/test/**'
-          reporter: github-pr-check # github-pr-check,github-pr-review,github-check
+        run: ./gradlew ktlintCheck
