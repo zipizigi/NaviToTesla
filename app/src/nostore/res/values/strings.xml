@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updateDownloading">Downloading update</string>
+    <string name="updateDownloadFailed">Could not download the update. Please try again.</string>
+</resources>

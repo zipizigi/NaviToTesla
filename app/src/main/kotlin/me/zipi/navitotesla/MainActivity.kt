@@ -21,6 +21,7 @@ import me.zipi.navitotesla.ui.home.HomeFragment
 import me.zipi.navitotesla.util.AnalysisUtil
 import me.zipi.navitotesla.util.PreferencesUtil
 import me.zipi.navitotesla.util.RelaunchNotifier
+import me.zipi.navitotesla.util.UpdateChannel
 
 class MainActivity : AppCompatActivity() {
     private var navController: NavController? = null
@@ -44,6 +45,11 @@ class MainActivity : AppCompatActivity() {
                 withStarted { showPrefsResetDialog() }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        UpdateChannel.resumePendingUpdate(this)
     }
 
     override fun onDestroy() {

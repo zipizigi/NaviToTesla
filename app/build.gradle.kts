@@ -96,14 +96,12 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.security.crypto)
 
-    implementation(libs.androidAppUpdateLibrary)
     implementation(libs.gson)
     implementation(libs.androidx.work.runtime.ktx)
 
     implementation(libs.bundles.androidx.lifecycle)
     implementation(libs.bundles.androidx.navigation)
     implementation(libs.androidx.concurrent.futures.ktx)
-
 
     implementation(libs.bundles.room)
     annotationProcessor(libs.room.compiler)

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updateDownloading">업데이트를 내려받는 중</string>
+    <string name="updateDownloadFailed">업데이트를 내려받지 못했습니다. 다시 시도해 주세요.</string>
+</resources>

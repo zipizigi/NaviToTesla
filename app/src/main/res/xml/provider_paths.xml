@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- nostore 는 이 파일을 통째로 덮어씀(app/src/nostore/res/xml). 경로를 바꾸면 그쪽도 맞출 것. -->
     <external-files-path name="external_files" path="."/>
 </paths>

@@ -242,8 +242,8 @@ class HomeFragment :
 
     private suspend fun promptRuntimePermission(): Boolean {
         val ctx = context ?: return false
-        val prompt = RuntimePermissions.firstRunPrompt()
-        val missing = withContext(Dispatchers.Default) { RuntimePermissions.missing(ctx, prompt.permissions) }
+        val prompt = RuntimePermissions.firstRunPrompt() ?: return false
+        val missing = RuntimePermissions.missing(ctx, prompt.permissions)
         if (missing.isEmpty() || PreferencesUtil.getBoolean(prompt.denyKey, false)) return false
         if (!canShowPrompt()) return true
         showPrompt {
@@ -261,7 +261,7 @@ class HomeFragment :
         val ctx = context
         val prompt = RuntimePermissions.firstRunPrompt()
         // 요청이 중단되면 빈 결과가 옴. 거부로 남기지 않고 다음에 다시 물음.
-        if (ctx == null || result.isEmpty() || RuntimePermissions.missing(ctx, prompt.permissions).isEmpty()) {
+        if (ctx == null || prompt == null || result.isEmpty() || RuntimePermissions.missing(ctx, prompt.permissions).isEmpty()) {
             runtimePermissionInFlight = false
             return
         }
