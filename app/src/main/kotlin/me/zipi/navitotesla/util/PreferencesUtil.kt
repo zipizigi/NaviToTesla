@@ -4,13 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.zipi.navitotesla.model.SendMode
 import me.zipi.navitotesla.model.Token
-import java.security.KeyStore
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 
@@ -19,10 +16,10 @@ class PreferencesUnavailableException(
 ) : IllegalStateException("PreferencesUtil initialization failed", cause)
 
 object PreferencesUtil {
-    private const val PREFERENCES_FILE_NAME = "settings"
+    private const val PREFERENCES_FILE_NAME = "settings_v2"
+    private const val KEY_ALIAS = "navitotesla_settings"
     private const val KEY_DEFAULT_SEND_MODE = "defaultSendMode"
     private const val KEY_FALLBACK_SEND_MODE = "fallbackSendMode"
-    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
 
     @Volatile
     private var instance: SharedPreferences? = null
@@ -71,30 +68,23 @@ object PreferencesUtil {
         }
 
     private fun openEncryptedStore(context: Context): SharedPreferences {
-        val masterKey =
-            MasterKey
-                .Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-        return EncryptedSharedPreferences.create(
-            context,
-            PREFERENCES_FILE_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+        val open = {
+            KeystorePreferences(
+                context.getSharedPreferences(PREFERENCES_FILE_NAME, Context.MODE_PRIVATE),
+                KeystoreKeyWrapper(KEY_ALIAS),
+            )
+        }
+        return if (LegacyEncryptedPreferences.exists(context)) LegacyEncryptedPreferences.openMigrated(context, open) else open()
     }
 
     private fun wipeEncryptedStore(context: Context) {
+        LegacyEncryptedPreferences.delete(context)
         context.deleteSharedPreferences(PREFERENCES_FILE_NAME)
         // 파일만 지워도 열리는 경우가 있으므로 키 삭제 실패로 초기화를 중단하지 않음.
         try {
-            KeyStore
-                .getInstance(ANDROID_KEYSTORE)
-                .apply { load(null) }
-                .deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+            KeystoreKeyWrapper.deleteKey(KEY_ALIAS)
         } catch (e: Exception) {
-            AnalysisUtil.warn("prefs: master key delete failed", e)
+            AnalysisUtil.warn("prefs: key delete failed", e)
         }
     }
 
