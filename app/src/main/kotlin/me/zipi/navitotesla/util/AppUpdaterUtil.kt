@@ -1,6 +1,5 @@
 package me.zipi.navitotesla.util
 
-import android.Manifest
 import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -297,32 +296,16 @@ object AppUpdaterUtil {
     private fun parseVersion(v: String): List<Int> = v.split(Regex("[.-]")).mapNotNull { it.toIntOrNull() }
 
     private fun permissionCheck(activity: Activity): Boolean {
-        // playstore 빌드는 자체 APK 다운로드 경로가 없어 외부 저장소 권한 자체가 불필요.
-        if (BuildConfig.BUILD_MODE == "playstore") {
-            return true
-        }
-        if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)) {
-            return true
-        }
-        val granted =
-            (
-                activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED &&
-                    activity.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-            )
-        if (!granted) {
+        // 저장소 권한은 자체 APK 다운로드가 있는 비스토어 빌드의 Android 9 이하에만 선언됨. 그 밖에서는 물을 것이 없음.
+        val missing = RuntimePermissions.missing(activity, RuntimePermissions.storagePermissions)
+        if (missing.isNotEmpty()) {
             activity.runOnUiThread {
                 AlertDialog
                     .Builder(activity)
                     .setTitle(activity.getString(R.string.grantPermission))
                     .setMessage(activity.getString(R.string.guideGrantStoragePermission))
                     .setPositiveButton(activity.getString(R.string.confirm)) { _: DialogInterface?, _: Int ->
-                        activity.requestPermissions(
-                            arrayOf(
-                                Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                Manifest.permission.READ_EXTERNAL_STORAGE,
-                            ),
-                            2,
-                        )
+                        activity.requestPermissions(missing.toTypedArray(), 2)
                     }.setCancelable(false)
                     .show()
             }

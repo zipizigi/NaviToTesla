@@ -1,14 +1,11 @@
 package me.zipi.navitotesla.ui.home
 
-import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.method.ScrollingMovementMethod
@@ -20,20 +17,22 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.RadioGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.distinctUntilChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.transition.AutoTransition
 import androidx.transition.TransitionManager
 import com.google.android.material.button.MaterialButtonToggleGroup
-import com.gun0912.tedpermission.coroutine.TedPermission
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zipi.navitotesla.R
 import me.zipi.navitotesla.background.TokenWorker
@@ -47,6 +46,7 @@ import me.zipi.navitotesla.util.AccessibilityDisclosure
 import me.zipi.navitotesla.util.AnalysisUtil
 import me.zipi.navitotesla.util.AppUpdaterUtil
 import me.zipi.navitotesla.util.PreferencesUtil
+import me.zipi.navitotesla.util.RuntimePermissions
 import me.zipi.navitotesla.util.TeslaAppDetector
 import net.yslibrary.android.keyboardvisibilityevent.KeyboardVisibilityEvent.setEventListener
 import net.yslibrary.android.keyboardvisibilityevent.KeyboardVisibilityEventListener
@@ -113,27 +113,21 @@ class HomeFragment :
         }
         setupSendModeRadios()
         loadSendModeRadios()
-
-        lifecycleScope.launch(Dispatchers.Default) {
-            if (PreferencesUtil.isAvailable()) {
-                permissionGrantedCheck()
-            }
-        }
         return root
+    }
+
+    override fun onDestroyView() {
+        permissionAlertDialog?.dismiss()
+        permissionAlertDialog = null
+        super.onDestroyView()
     }
 
     override fun onResume() {
         super.onResume()
         lifecycleScope.launch {
-            // 저장소를 못 읽으면 기본값으로 권한·안내 창이 떠서 MainActivity 의 초기화 안내를 가림.
-            if (!PreferencesUtil.isAvailable()) return@launch
-            accessibilityGrantedCheck()
-            bindAccessibilityGuide()
-            permissionNotificationListenerGrantedCheck()
-            if (!isAnyDialogShowing()) {
-                AppUpdaterUtil.dialog(activity, false)
-            }
+            if (PreferencesUtil.isAvailable()) bindAccessibilityGuide()
         }
+        advancePrompts()
         lifecycleScope.launch(Dispatchers.Default) {
             launch { updateVersion() }
             launch { updateToken() }
@@ -169,29 +163,72 @@ class HomeFragment :
     }
 
     private var permissionAlertDialog: AlertDialog? = null
+    private var runtimePermissionInFlight = false
+    private val promptMutex = Mutex()
 
-    /** 알림 경로는 전문으로 직행하고, 그 외에는 버전당 한 번 1단계 안내를 띄운다. */
-    private suspend fun accessibilityGrantedCheck() {
-        val activity = activity ?: return
-        if (isAnyDialogShowing()) {
-            return
-        }
-        if (AccessibilityDisclosure.isActiveAsync(activity)) {
-            nextAction = null
-            return
-        }
-        if (nextAction == "requireAccessibility") {
-            nextAction = null
-            AccessibilityDisclosure.show(activity) { refreshAccessibilityGuide() }
-            return
-        }
-        if (AccessibilityDisclosure.shouldAutoShow(activity)) {
-            AccessibilityDisclosure.markAutoShown()
-            AccessibilityDisclosure.showTeaser(activity) { refreshAccessibilityGuide() }
-        }
+    private val runtimePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onRuntimePermissionResult(it) }
+
+    /** 안내 창은 한 번에 하나만, [showNextPrompt] 순서로 띄운다. 창이 닫히거나 화면으로 돌아오면 다음 순서로 넘어간다. */
+    private fun advancePrompts() {
+        lifecycleScope.launch { promptMutex.withLock { showNextPrompt() } }
     }
 
-    private fun isAnyDialogShowing(): Boolean = permissionAlertDialog?.isShowing == true || AccessibilityDisclosure.isShowing()
+    private suspend fun showNextPrompt() {
+        // 저장소를 못 읽으면 기본값으로 권한·안내 창이 떠서 MainActivity 의 초기화 안내를 가림.
+        if (!PreferencesUtil.isAvailable()) return
+        if (!canShowPrompt()) return
+        // 알림을 눌러 들어온 동의 요청은 다른 안내보다 먼저 처리.
+        if (nextAction == "requireAccessibility" && promptAccessibility()) return
+        if (promptRuntimePermission()) return
+        if (promptNotificationListener()) return
+        if (resolveShareMode() == "app" && promptOverlayPermission()) return
+        if (promptAccessibility()) return
+        // 릴리스 조회가 끝날 때까지 다음 안내가 밀리지 않게 따로 돌림.
+        lifecycleScope.launch { AppUpdaterUtil.dialog(activity, false) }
+    }
+
+    private fun canShowPrompt(): Boolean =
+        isResumed &&
+            activity?.isFinishing == false &&
+            !runtimePermissionInFlight &&
+            permissionAlertDialog?.isShowing != true &&
+            !AccessibilityDisclosure.isShowing()
+
+    private fun showPrompt(configure: AlertDialog.Builder.() -> Unit) {
+        permissionAlertDialog =
+            AlertDialog
+                .Builder(requireContext())
+                .setCancelable(false)
+                .apply(configure)
+                .show()
+    }
+
+    /** 알림 경로는 전문으로 직행하고, 그 외에는 버전당 한 번 1단계 안내를 띄운다. */
+    private suspend fun promptAccessibility(): Boolean {
+        val activity = activity ?: return false
+        if (AccessibilityDisclosure.isActiveAsync(activity)) {
+            nextAction = null
+            return false
+        }
+        val fromNotification = nextAction == "requireAccessibility"
+        if (!fromNotification && !AccessibilityDisclosure.shouldAutoShow(activity)) return false
+        if (!canShowPrompt()) return true
+        if (fromNotification) {
+            nextAction = null
+            AccessibilityDisclosure.show(activity) { onAccessibilityPromptFinished() }
+        } else {
+            AccessibilityDisclosure.showTeaser(activity) { onAccessibilityPromptFinished() }
+        }
+        // 전문을 본 뒤 설정으로 넘어가는 사이 1단계 안내가 다시 뜨지 않게 두 경로 모두 기록.
+        AccessibilityDisclosure.markAutoShown()
+        return true
+    }
+
+    private fun onAccessibilityPromptFinished() {
+        refreshAccessibilityGuide()
+        advancePrompts()
+    }
 
     private fun showAccessibilityTeaser() {
         val activity = activity ?: return
@@ -211,92 +248,75 @@ class HomeFragment :
         binding.cardAccessibility.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    private suspend fun permissionGrantedCheck() {
-        if (context == null || activity == null) {
-            return
-        }
-        if (permissionAlertDialog != null && permissionAlertDialog!!.isShowing) {
-            return
-        }
-
-        // 권한 이미 grant 되어 있으면 TedPermission 호출 자체 skip — TedPermissionActivity launch 안 됨 → 탭 전환 즉시.
-        if ((Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !PreferencesUtil.getBoolean("denyFilePermission", false))) {
-            val granted =
-                ContextCompat.checkSelfPermission(
-                    requireContext(),
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                withContext(Dispatchers.Main) {
-                    TedPermission
-                        .create()
-                        .setRationaleTitle(R.string.grantPermission)
-                        .setRationaleMessage(R.string.guideGrantStoragePermission)
-                        .setDeniedMessage(R.string.guidePermissionDeny)
-                        .setPermissions(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
-                        .check()
-                        .run {
-                            if (!isGranted) {
-                                PreferencesUtil.put("denyFilePermission", true)
-                            }
-                        }
-                }
+    private suspend fun promptRuntimePermission(): Boolean {
+        val ctx = context ?: return false
+        val prompt = RuntimePermissions.firstRunPrompt()
+        val missing = withContext(Dispatchers.Default) { RuntimePermissions.missing(ctx, prompt.permissions) }
+        if (missing.isEmpty() || PreferencesUtil.getBoolean(prompt.denyKey, false)) return false
+        if (!canShowPrompt()) return true
+        showPrompt {
+            setTitle(R.string.grantPermission)
+            setMessage(prompt.rationale)
+            setPositiveButton(R.string.confirm) { _: DialogInterface?, _: Int ->
+                runtimePermissionInFlight = true
+                runtimePermissionLauncher.launch(missing.toTypedArray())
             }
         }
-        if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !PreferencesUtil.getBoolean("denyNotificationPermission", false))) {
-            val granted =
-                ContextCompat.checkSelfPermission(
-                    requireContext(),
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                withContext(Dispatchers.Main) {
-                    TedPermission
-                        .create()
-                        .setRationaleTitle(R.string.grantPermission)
-                        .setRationaleMessage(R.string.guideGrantNotificationPermission)
-                        .setDeniedMessage(R.string.guidePermissionDeny)
-                        .setPermissions(Manifest.permission.POST_NOTIFICATIONS)
-                        .check()
-                        .run {
-                            if (!isGranted) {
-                                PreferencesUtil.put("denyNotificationPermission", true)
-                            }
-                        }
-                }
+        return true
+    }
+
+    private fun onRuntimePermissionResult(result: Map<String, Boolean>) {
+        val ctx = context
+        val prompt = RuntimePermissions.firstRunPrompt()
+        // 요청이 중단되면 빈 결과가 옴. 거부로 남기지 않고 다음에 다시 물음.
+        if (ctx == null || result.isEmpty() || RuntimePermissions.missing(ctx, prompt.permissions).isEmpty()) {
+            runtimePermissionInFlight = false
+            return
+        }
+        // 화면이 재생성된 뒤 결과가 오면 꺼져 있음. 거부 기록이 끝나기 전에 같은 권한을 다시 묻지 않게 잡아 둠.
+        runtimePermissionInFlight = true
+        lifecycleScope.launch {
+            PreferencesUtil.put(prompt.denyKey, true)
+            runtimePermissionInFlight = false
+            if (activity?.isFinishing == false && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                showPermissionDeniedDialog()
             }
         }
     }
 
-    private suspend fun permissionNotificationListenerGrantedCheck() {
-        if (context == null) {
-            return
+    private fun showPermissionDeniedDialog() {
+        showPrompt {
+            setMessage(R.string.guidePermissionDeny)
+            setNegativeButton(R.string.close) { _: DialogInterface?, _: Int -> advancePrompts() }
+            setPositiveButton(R.string.openAppSettings) { _: DialogInterface?, _: Int -> openAppSettings() }
         }
-        if (permissionAlertDialog != null && permissionAlertDialog!!.isShowing) {
-            return
-        }
+    }
 
-        val sets =
-            withContext(Dispatchers.IO) {
-                NotificationManagerCompat.getEnabledListenerPackages(requireContext())
-            }
-        if (!sets.contains(requireContext().packageName)) {
-            permissionAlertDialog =
-                AlertDialog
-                    .Builder(requireContext())
-                    .setTitle(getString(R.string.grantPermission))
-                    .setMessage(getString(R.string.guideGrantPermission)) // .setIcon(R.drawable.ic_launcher_background)
-                    .setPositiveButton(
-                        getString(R.string.confirm),
-                    ) { _: DialogInterface?, _: Int ->
-                        if (permissionAlertDialog != null) {
-                            permissionAlertDialog = null
-                        }
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    }.setCancelable(false)
-                    .show()
-            return
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ("package:" + requireContext().packageName).toUri())
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
         }
+    }
+
+    private suspend fun promptNotificationListener(): Boolean {
+        val ctx = context ?: return false
+        val enabled =
+            withContext(Dispatchers.IO) {
+                NotificationManagerCompat.getEnabledListenerPackages(ctx)
+            }
+        if (enabled.contains(ctx.packageName)) return false
+        if (!canShowPrompt()) return true
+        showPrompt {
+            setTitle(R.string.grantPermission)
+            setMessage(R.string.guideGrantPermission)
+            setPositiveButton(R.string.confirm) { _: DialogInterface?, _: Int ->
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        }
+        return true
     }
 
     private suspend fun updateToken() {
@@ -524,24 +544,23 @@ class HomeFragment :
             if (context != null) {
                 PreferencesUtil.put("shareMode", shareMode)
             }
+            advancePrompts()
         }
+    }
+
+    /** 저장된 값이 없으면 Tesla 앱 설치 여부로 정해 저장한다. */
+    private suspend fun resolveShareMode(): String {
+        PreferencesUtil.getString("shareMode", null)?.let { return it }
+        val shareMode = if (isTeslaAppInstalled) "app" else "api"
+        PreferencesUtil.put("shareMode", shareMode)
+        return shareMode
     }
 
     private suspend fun updateShareMode() {
         if (activity == null) {
             return
         }
-        val isAppInstalled = isTeslaAppInstalled
-        var shareMode = PreferencesUtil.getString("shareMode", null)
-        if (shareMode == null) {
-            if (isAppInstalled) {
-                PreferencesUtil.put("shareMode", "app")
-                shareMode = "app"
-            } else {
-                PreferencesUtil.put("shareMode", "api")
-                shareMode = "api"
-            }
-        }
+        val shareMode = resolveShareMode()
         homeViewModel.shareMode.postValue(shareMode)
         if (activity == null) {
             return
@@ -556,9 +575,6 @@ class HomeFragment :
                 }
             if (binding.radioGroupShareMode.checkedButtonId != targetId) {
                 binding.radioGroupShareMode.check(targetId)
-            }
-            if (shareMode != "api") {
-                overlayPermissionGrantedCheck()
             }
         }
     }
@@ -575,9 +591,7 @@ class HomeFragment :
         binding.btnSave.isEnabled = useApi
         binding.vehicleSelector.isEnabled = useApi
         refreshTokenButtonEnabled()
-        if (mode == "app") {
-            overlayPermissionGrantedCheck()
-        } else {
+        if (mode != "app") {
             getAccessTokenAndVehicles(homeViewModel.refreshToken.value)
         }
     }
@@ -613,36 +627,22 @@ class HomeFragment :
         }
     }
 
-    private fun overlayPermissionGrantedCheck() {
-        if (context != null &&
-            !Settings.canDrawOverlays(context) &&
-            (permissionAlertDialog == null || !permissionAlertDialog!!.isShowing)
-        ) {
-            permissionAlertDialog =
-                AlertDialog
-                    .Builder(requireContext())
-                    .setTitle(getString(R.string.grantPermission))
-                    .setMessage(getString(R.string.guideGrantOverlayPermission))
-                    .setPositiveButton(
-                        getString(R.string.confirm),
-                    ) { _: DialogInterface?, _: Int ->
-                        if (permissionAlertDialog != null) {
-                            permissionAlertDialog = null
-                        }
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                ("package:" + requireContext().packageName).toUri(),
-                            ),
-                        )
-                    }.setNegativeButton(getString(R.string.deny)) { _: DialogInterface?, _: Int ->
-                        if (permissionAlertDialog != null) {
-                            permissionAlertDialog = null
-                        }
-                        binding.radioGroupShareMode.check(binding.radioUsingTeslaApi.id)
-                    }.setCancelable(false)
-                    .show()
+    private fun promptOverlayPermission(): Boolean {
+        val ctx = context ?: return false
+        if (Settings.canDrawOverlays(ctx)) return false
+        if (!canShowPrompt()) return true
+        showPrompt {
+            setTitle(R.string.grantPermission)
+            setMessage(R.string.guideGrantOverlayPermission)
+            setPositiveButton(R.string.confirm) { _: DialogInterface?, _: Int ->
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, ("package:" + ctx.packageName).toUri()))
+            }
+            setNegativeButton(R.string.deny) { _: DialogInterface?, _: Int ->
+                // 저장이 끝난 뒤 onButtonChecked 가 다음 안내로 넘김.
+                binding.radioGroupShareMode.check(binding.radioUsingTeslaApi.id)
+            }
         }
+        return true
     }
 
     private fun setupSendModeRadios() {

@@ -84,6 +84,7 @@
     <string name="accessibilityService">Accessibility Service</string>
     <string name="disableAccessibility">The accessibility service is now off. Destinations from some navigation apps are no longer sent.\nThe accessibility service itself can be turned off in Android Settings.</string>
     <string name="guidePermissionDeny">You can grant permission again in Android\'s settings.</string>
+    <string name="openAppSettings">Settings</string>
     <string name="guideGrantNotificationPermission">By adding notification permissions, you can receive related notifications when Navi to Tesla operates.</string>
     <string name="duplicatePoiSelection">Duplicate destination</string>
     <string name="selectDestinationTitle">Select destination</string>
