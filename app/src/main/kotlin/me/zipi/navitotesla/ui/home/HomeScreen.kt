@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +34,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -410,7 +409,7 @@ private val TokenButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.
 private val TokenButtonIconMinWidth = 320.dp
 
 @Composable
-private fun RowScope.TokenButtonContent(
+private fun TokenButtonContent(
     @DrawableRes icon: Int,
     label: String,
     showIcon: Boolean,
@@ -442,7 +441,8 @@ private fun AccessTokenText(
     token: String,
     modifier: Modifier = Modifier,
 ) {
-    val field = rememberTextFieldState()
+    // 화면 상태 저장에 토큰이 들어가지 않게 saveable 로 두지 않음.
+    val field = remember { TextFieldState() }
     LaunchedEffect(token) {
         field.edit {
             replace(0, length, token)

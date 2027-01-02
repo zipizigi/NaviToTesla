@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,7 +28,7 @@ internal fun SettingDialogs(
 ) {
     val confirmOnly = DialogAction(stringResource(R.string.confirm)) {}
     when (dialog) {
-        null -> {
+        null, SettingDialog.AccessibilityConsent -> {
             Unit
         }
 
@@ -112,7 +112,7 @@ private fun AddBluetoothDialog(
     onDismiss: () -> Unit,
     onAdd: (String) -> Unit,
 ) {
-    var selected by remember { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
     AppAlertDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.titleAddCondition),

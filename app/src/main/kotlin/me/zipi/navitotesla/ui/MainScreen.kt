@@ -65,10 +65,6 @@ fun MainScreen(goHome: Flow<Unit>) {
 
 private const val TAB_FADE_MS = 150
 
-/**
- * 직접 그리는 하단 탭
- * (높이 80dp, 표시 막대 64×32dp, 항목 최대 폭 168dp 로 넓은 화면에서는 가운데로 모임).
- */
 @Composable
 private fun BottomTabs(
     currentRoute: String?,

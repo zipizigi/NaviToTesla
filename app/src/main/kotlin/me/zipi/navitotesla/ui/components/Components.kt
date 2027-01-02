@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,7 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.zipi.navitotesla.R
-import me.zipi.navitotesla.ui.theme.CardSpec
+import me.zipi.navitotesla.ui.theme.Space
 
 /** 화면의 묶음 하나. */
 @Composable
@@ -57,7 +56,7 @@ fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(CardSpec.padding), content = content)
+        Column(modifier = Modifier.padding(Space.lg), content = content)
     }
 }
 
@@ -96,7 +95,6 @@ fun AddIconButton(
     FilledIconButton(
         onClick = onClick,
         modifier = modifier.size(40.dp),
-        shape = CircleShape,
         colors =
             IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -137,14 +135,14 @@ fun <T> RadioOptions(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, label) ->
             Row(
                 modifier =
                     Modifier
                         .height(48.dp)
                         .selectable(selected = value == selected, enabled = enabled, role = Role.RadioButton) { onSelect(value) }
-                        .padding(start = 4.dp),
+                        .padding(start = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = value == selected, onClick = null, enabled = enabled)

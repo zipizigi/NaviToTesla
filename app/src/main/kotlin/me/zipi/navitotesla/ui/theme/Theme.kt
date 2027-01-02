@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
 import me.zipi.navitotesla.R
@@ -70,10 +69,6 @@ private fun darkScheme(): ColorScheme =
         onError = colorResource(R.color.md_on_error_dark),
     )
 
-/** 점검 항목의 정상 표시에 쓰는 색. Material 색 체계에 없는 값. */
-val ColorScheme.success: Color
-    @Composable get() = colorResource(if (isSystemInDarkTheme()) R.color.md_success_dark else R.color.md_success_light)
-
 object Space {
     val xs = 4.dp
     val sm = 8.dp
@@ -83,8 +78,4 @@ object Space {
 
     /** 스크롤 내용 맨 아래에 두는 여백. */
     val scrollBottom = 88.dp
-}
-
-object CardSpec {
-    val padding = 16.dp
 }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +23,6 @@ data class DialogAction(
  * 버튼을 누르면 [onDismiss] 가 먼저 불린 뒤 버튼 동작이 실행됨.
  * [cancelable] 이 false 면 바깥을 누르거나 뒤로 가기로 닫히지 않음.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppAlertDialog(
     onDismiss: () -> Unit,

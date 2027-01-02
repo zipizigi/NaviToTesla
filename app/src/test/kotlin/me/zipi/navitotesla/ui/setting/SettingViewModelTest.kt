@@ -172,4 +172,31 @@ class SettingViewModelTest {
             assertEquals(null, viewModel.uiState.value.dialog)
             coVerify(exactly = 0) { NaviToTeslaAccessibilityService.setConsent(any()) }
         }
+
+    @Test
+    fun `접근성을 켤 때 동의가 필요하면 동의 창을 요청하고 결과가 오면 닫는다`() =
+        runTest {
+            coEvery { NaviToTeslaAccessibilityService.isActive(any()) } returns false
+
+            viewModel.enableAccessibility()
+
+            assertEquals(false, viewModel.uiState.value.isAccessibilityActive)
+            assertEquals(SettingDialog.AccessibilityConsent, viewModel.uiState.value.dialog)
+
+            viewModel.onAccessibilityConsentFinished(true)
+
+            assertEquals(true, viewModel.uiState.value.isAccessibilityActive)
+            assertEquals(null, viewModel.uiState.value.dialog)
+        }
+
+    @Test
+    fun `이미 동작 중이면 접근성 켜기는 동의 창 없이 바로 켜진다`() =
+        runTest {
+            coEvery { NaviToTeslaAccessibilityService.isActive(any()) } returns true
+
+            viewModel.enableAccessibility()
+
+            assertEquals(true, viewModel.uiState.value.isAccessibilityActive)
+            assertEquals(null, viewModel.uiState.value.dialog)
+        }
 }

@@ -32,6 +32,9 @@ data class DiagnosticStatus(
 sealed interface SettingDialog {
     data object AccessibilityHelp : SettingDialog
 
+    /** 동의 창은 View 라 화면이 현재 Activity 로 띄움. */
+    data object AccessibilityConsent : SettingDialog
+
     data object DisableAccessibility : SettingDialog
 
     data class RemoveCondition(
@@ -162,16 +165,21 @@ class SettingViewModel internal constructor(
         state.update { it.copy(isAccessibilityActive = active) }
     }
 
-    fun enableAccessibility(onRequireConsent: () -> Unit) {
+    fun enableAccessibility() {
         // 동의 전에는 켜진 것으로 보이지 않아야 한다.
         setAccessibilityActive(false)
         viewModelScope.launch {
             if (NaviToTeslaAccessibilityService.isActive(context)) {
                 setAccessibilityActive(true)
             } else {
-                onRequireConsent()
+                showDialog(SettingDialog.AccessibilityConsent)
             }
         }
+    }
+
+    fun onAccessibilityConsentFinished(enabled: Boolean) {
+        dismissDialog()
+        setAccessibilityActive(enabled)
     }
 
     /** 동의를 회수하면 OS 접근성이 켜져 있어도 수집이 멈춘다. 서비스는 안드로이드 설정에서만 끌 수 있다. */
