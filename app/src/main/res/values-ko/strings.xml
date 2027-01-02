@@ -20,7 +20,6 @@
     <string name="paste">붙여넣기</string>
     <string name="clearToken">토큰 삭제</string>
     <string name="vehicle">Vehicle</string>
-    <string name="textVersion">version</string>
     <string name="favoriteName">즐겨찾기이름</string>
     <string name="sendDestinationFail">목적지 전송 실패</string>
     <string name="requestSend">목적지 전송 요청</string>

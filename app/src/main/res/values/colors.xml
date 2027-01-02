@@ -31,9 +31,6 @@
     <color name="md_outline_variant_light">#D8C2BE</color>
     <color name="md_error_light">#BA1A1A</color>
     <color name="md_on_error_light">#FFFFFF</color>
-    <color name="md_success_light">#2E7D32</color>
-    <color name="md_success_container_light">#C8E6C9</color>
-    <color name="md_on_success_container_light">#1B5E20</color>
 
     <!-- Material 3 dark scheme. -->
     <color name="md_primary_dark">#FFB4AB</color>
@@ -56,7 +53,4 @@
     <color name="md_outline_variant_dark">#534341</color>
     <color name="md_error_dark">#FFB4AB</color>
     <color name="md_on_error_dark">#690005</color>
-    <color name="md_success_dark">#81C784</color>
-    <color name="md_success_container_dark">#1B5E20</color>
-    <color name="md_on_success_container_dark">#C8E6C9</color>
 </resources>

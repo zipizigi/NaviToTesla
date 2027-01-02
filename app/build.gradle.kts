@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.compose.compiler)
     alias(libs.plugins.google.gms.service)
     alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.firebase.perf)
@@ -65,7 +66,7 @@ android {
         }
     }
     buildFeatures {
-        viewBinding = true
+        compose = true
         buildConfig = true
         resValues = true
     }
@@ -94,15 +95,18 @@ dependencies {
 
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
-    implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.security.crypto)
 
     implementation(libs.gson)
     implementation(libs.androidx.work.runtime.ktx)
 
     implementation(libs.bundles.androidx.lifecycle)
-    implementation(libs.bundles.androidx.navigation)
     implementation(libs.androidx.concurrent.futures.ktx)
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.bundles.androidx.compose)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     implementation(libs.bundles.room)
     annotationProcessor(libs.room.compiler)
@@ -121,6 +125,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.espresso)
     androidTestImplementation(libs.room.testing)

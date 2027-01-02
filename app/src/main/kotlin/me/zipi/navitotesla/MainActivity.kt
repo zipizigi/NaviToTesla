@@ -3,71 +3,60 @@ package me.zipi.navitotesla
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AlertDialog
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.withStarted
-import androidx.navigation.NavController
-import androidx.navigation.NavOptions
-import androidx.navigation.fragment.NavHostFragment
-import androidx.navigation.ui.NavigationUI.setupWithNavController
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import me.zipi.navitotesla.databinding.ActivityMainBinding
-import me.zipi.navitotesla.ui.home.HomeFragment
+import me.zipi.navitotesla.ui.MainScreen
+import me.zipi.navitotesla.ui.components.AppAlertDialog
+import me.zipi.navitotesla.ui.components.DialogAction
+import me.zipi.navitotesla.ui.home.HomeViewModel
+import me.zipi.navitotesla.ui.theme.NaviToTeslaTheme
+import me.zipi.navitotesla.ui.update.UpdateDialogs
 import me.zipi.navitotesla.util.AnalysisUtil
 import me.zipi.navitotesla.util.PreferencesUtil
 import me.zipi.navitotesla.util.RelaunchNotifier
-import me.zipi.navitotesla.util.UpdateChannel
 
 class MainActivity : AppCompatActivity() {
-    private var navController: NavController? = null
-    private var prefsResetDialog: AlertDialog? = null
+    private val homeViewModel: HomeViewModel by viewModels()
+
+    // 화면이 그려지기 전에 온 요청도 남아 있어야 하므로 Channel 로 둠.
+    private val goHome = Channel<Unit>(Channel.CONFLATED)
+    private val goHomeRequests = goHome.receiveAsFlow()
+    private var showPrefsReset by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        applyWindowInsets(binding)
-
-        val navHostFragment = supportFragmentManager.findFragmentById(R.id.nav_host_fragment_activity_main) as NavHostFragment
-        val controller = navHostFragment.navController
-        navController = controller
-        setupWithNavController(binding.navView, controller)
+        setContent {
+            NaviToTeslaTheme {
+                MainScreen(goHomeRequests)
+                UpdateDialogs()
+                if (showPrefsReset) {
+                    AppAlertDialog(
+                        onDismiss = { showPrefsReset = false },
+                        title = stringResource(R.string.dialogPrefsResetTitle),
+                        message = stringResource(R.string.dialogPrefsResetMessage),
+                        confirm = DialogAction(stringResource(R.string.dialogPrefsResetConfirm), ::resetPrefs),
+                        dismiss = DialogAction(stringResource(R.string.later)) {},
+                        cancelable = false,
+                    )
+                }
+            }
+        }
         RelaunchNotifier.cancel(this)
         receivedNotification(intent)
         lifecycleScope.launch {
-            if (!PreferencesUtil.isAvailable()) {
-                withStarted { showPrefsResetDialog() }
-            }
+            if (!PreferencesUtil.isAvailable()) showPrefsReset = true
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        UpdateChannel.resumePendingUpdate(this)
-    }
-
-    override fun onDestroy() {
-        prefsResetDialog?.dismiss()
-        prefsResetDialog = null
-        super.onDestroy()
-    }
-
-    private fun showPrefsResetDialog() {
-        prefsResetDialog =
-            AlertDialog
-                .Builder(this)
-                .setTitle(R.string.dialogPrefsResetTitle)
-                .setMessage(R.string.dialogPrefsResetMessage)
-                .setCancelable(false)
-                .setPositiveButton(R.string.dialogPrefsResetConfirm) { _, _ -> resetPrefs() }
-                .setNegativeButton(R.string.later) { _, _ -> }
-                .show()
     }
 
     private fun resetPrefs() {
@@ -79,16 +68,6 @@ class MainActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(this@MainActivity, R.string.prefsResetFailed, Toast.LENGTH_LONG).show()
             }
-        }
-    }
-
-    // edge-to-edge: 콘텐츠는 상태바 아래, BottomNav 는 네비바 위로 두어 현재 룩을 유지한다.
-    private fun applyWindowInsets(binding: ActivityMainBinding) {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            binding.navHostFragmentActivityMain.updatePadding(left = bars.left, top = bars.top, right = bars.right)
-            binding.navView.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
-            insets
         }
     }
 
@@ -106,26 +85,10 @@ class MainActivity : AppCompatActivity() {
         AnalysisUtil.log("received notification: $action")
         when (action) {
             "requireAccessibility" -> {
-                HomeFragment.nextAction = action
-                moveToHome()
+                // 안내는 홈에서만 뜨므로 다른 탭에 있으면 홈으로 옮긴다.
+                homeViewModel.requestAccessibilityPrompt()
+                goHome.trySend(Unit)
             }
         }
-    }
-
-    /** 안내는 홈에서만 뜨므로 다른 탭에 있으면 홈으로 옮긴다. */
-    private fun moveToHome() {
-        val controller = navController ?: return
-        if (controller.currentDestination?.id == R.id.navigation_home) {
-            return
-        }
-        controller.navigate(
-            R.id.navigation_home,
-            null,
-            NavOptions
-                .Builder()
-                .setLaunchSingleTop(true)
-                .setPopUpTo(R.id.navigation_home, false)
-                .build(),
-        )
     }
 }

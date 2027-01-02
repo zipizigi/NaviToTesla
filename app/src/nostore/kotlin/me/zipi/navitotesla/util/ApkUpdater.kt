@@ -1,29 +1,21 @@
 package me.zipi.navitotesla.util
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.widget.FrameLayout
-import android.widget.ProgressBar
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.withResumed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.zipi.navitotesla.R
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -35,7 +27,7 @@ object ApkUpdater {
 
     // nostore/res/xml/provider_paths.xml 의 cache-path 와 같은 경로여야 설치 화면에 넘길 수 있음.
     private const val DOWNLOAD_DIR = "update"
-    private const val UNKNOWN_PROGRESS = -1
+    const val UNKNOWN_PROGRESS = -1
 
     private val client by lazy {
         OkHttpClient
@@ -46,97 +38,60 @@ object ApkUpdater {
             .build()
     }
 
-    // 화면이 다시 만들어져도 받던 것을 잃지 않게 화면보다 오래 사는 범위에서 내려받음. 아래 상태는 메인 스레드에서만 다룸.
+    sealed interface State {
+        data class Downloading(
+            val percent: Int,
+        ) : State
+
+        data class Ready(
+            val apk: File,
+        ) : State
+
+        data object Failed : State
+    }
+
+    // 화면이 다시 만들어져도 받던 것을 잃지 않게 화면보다 오래 사는 범위에서 내려받음.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val progress = MutableStateFlow(UNKNOWN_PROGRESS)
-    private var pending: Deferred<File>? = null
-    private var dialog: AlertDialog? = null
+    private val _state = MutableStateFlow<State?>(null)
+
+    /** 화면(`ApkDownloadDialog`)이 이 값을 보고 진행 창을 그리고 설치 화면을 띄움. */
+    val state: StateFlow<State?> = _state.asStateFlow()
+    private var job: Job? = null
 
     fun start(
-        activity: Activity,
+        context: Context,
         apkUrl: String,
     ) {
-        if (pending == null) {
-            progress.value = UNKNOWN_PROGRESS
-            val context = activity.applicationContext
-            pending = scope.async { fetch(context, client, apkUrl) { progress.value = it } }
-        }
-        attach(activity)
-    }
-
-    /** 화면이 다시 만들어졌거나 앱으로 돌아왔을 때 받던 업데이트를 이어서 보여 줌. */
-    fun resume(activity: Activity) {
-        if (pending != null) attach(activity)
-    }
-
-    private fun attach(activity: Activity) {
-        val owner = activity as? LifecycleOwner ?: return
-        val task = pending ?: return
-        if (dialog != null) return
-        val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        val padding = (24 * activity.resources.displayMetrics.density).toInt()
-        val shown =
-            AlertDialog
-                .Builder(activity)
-                .setTitle(R.string.updateDownloading)
-                .setView(
-                    FrameLayout(activity).apply {
-                        setPadding(padding, padding, padding, 0)
-                        addView(bar)
-                    },
-                ).setCancelable(false)
-                .setNegativeButton(R.string.cancel) { _, _ -> cancel(task) }
-                .show()
-        dialog = shown
-
-        fun close() {
-            shown.dismiss()
-            if (dialog === shown) dialog = null
-        }
-        // 화면이 사라진 뒤에 닫으면 창이 이미 없어 예외가 나므로 destroy 시점에 닫음.
-        val observer =
-            object : DefaultLifecycleObserver {
-                override fun onDestroy(owner: LifecycleOwner) {
-                    close()
-                    if (!activity.isChangingConfigurations) cancel(task)
+        if (_state.value != null) return
+        _state.value = State.Downloading(UNKNOWN_PROGRESS)
+        job =
+            scope.launch {
+                try {
+                    // 취소한 뒤에 도착한 진행률이 진행 창을 되살리지 않게 받는 중일 때만 반영.
+                    val apk =
+                        fetch(context, client, apkUrl) { percent ->
+                            _state.update { if (it is State.Downloading) State.Downloading(percent) else it }
+                        }
+                    _state.value = State.Ready(apk)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AnalysisUtil.warn("apk update failed", e)
+                    AnalysisUtil.recordException(e, "update: download apk")
+                    _state.value = State.Failed
                 }
             }
-        owner.lifecycle.addObserver(observer)
-        owner.lifecycleScope.launch {
-            val progressJob =
-                launch {
-                    progress.collect { percent ->
-                        bar.isIndeterminate = percent == UNKNOWN_PROGRESS
-                        bar.progress = percent
-                    }
-                }
-            try {
-                val apk = task.await()
-                // 백그라운드에서는 설치 화면을 띄울 수 없으므로 앱으로 돌아올 때까지 기다림.
-                owner.withResumed { activity.startActivity(installIntent(activity, apk)) }
-                finish(task)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                finish(task)
-                AnalysisUtil.warn("apk update failed", e)
-                AnalysisUtil.recordException(e, "update: download apk")
-                Toast.makeText(activity, R.string.updateDownloadFailed, Toast.LENGTH_LONG).show()
-            } finally {
-                progressJob.cancel()
-                owner.lifecycle.removeObserver(observer)
-                close()
-            }
-        }
     }
 
-    private fun cancel(task: Deferred<File>) {
-        task.cancel()
-        finish(task)
+    fun cancel() {
+        job?.cancel()
+        clear()
     }
 
-    private fun finish(task: Deferred<File>) {
-        if (pending === task) pending = null
+    /** 설치 화면을 띄웠거나 실패를 알린 뒤 호출. */
+    fun clear() {
+        job = null
+        _state.value = null
     }
 
     internal suspend fun fetch(
