@@ -15,11 +15,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,8 +58,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -353,31 +352,37 @@ private fun TokenCard(
     SectionCard(Modifier.padding(bottom = Space.md)) {
         SectionTitle(stringResource(R.string.sectionToken))
         RefreshTokenField(viewModel.refreshTokenInput, state.useApi, Modifier.padding(top = Space.md))
-        Row(modifier = Modifier.fillMaxWidth().padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            TokenOutlinedButton(
-                onClick = { pasteRefreshToken(activity, viewModel) },
-                modifier = Modifier.weight(1f).alignByBaseline(),
-                enabled = state.useApi,
-            ) {
-                TokenButtonContent(R.drawable.ic_baseline_content_paste_24, stringResource(R.string.paste))
-            }
-            Button(
-                onClick = viewModel::saveRefreshToken,
-                modifier = Modifier.weight(1f).alignByBaseline(),
-                enabled = state.useApi && !state.isCheckingToken,
-                contentPadding = TokenButtonPadding,
-            ) {
-                TokenButtonContent(
-                    R.drawable.ic_baseline_save_24,
-                    stringResource(if (state.isCheckingToken) R.string.checking else R.string.save),
-                )
-            }
-            TokenOutlinedButton(
-                onClick = viewModel::requestTokenClear,
-                modifier = Modifier.weight(1f).alignByBaseline(),
-                enabled = state.useApi && state.hasToken,
-            ) {
-                TokenButtonContent(R.drawable.ic_baseline_clear_24, stringResource(R.string.clearToken))
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = Space.sm)) {
+            // 폭이 좁으면 아이콘을 빼서 글자가 두 줄로 나뉘지 않게 함.
+            val showIcons = maxWidth >= TokenButtonIconMinWidth
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                OutlinedButton(
+                    onClick = { pasteRefreshToken(activity, viewModel) },
+                    modifier = Modifier.weight(1f),
+                    enabled = state.useApi,
+                    contentPadding = TokenButtonPadding,
+                ) {
+                    TokenButtonContent(R.drawable.ic_baseline_content_paste_24, stringResource(R.string.paste), showIcons)
+                }
+                Button(
+                    onClick = viewModel::saveRefreshToken,
+                    enabled = state.useApi && !state.isCheckingToken,
+                    contentPadding = TokenButtonPadding,
+                ) {
+                    TokenButtonContent(
+                        R.drawable.ic_baseline_save_24,
+                        stringResource(if (state.isCheckingToken) R.string.checking else R.string.save),
+                        showIcons,
+                    )
+                }
+                OutlinedButton(
+                    onClick = viewModel::requestTokenClear,
+                    modifier = Modifier.weight(1f),
+                    enabled = state.useApi && state.hasToken,
+                    contentPadding = TokenButtonPadding,
+                ) {
+                    TokenButtonContent(R.drawable.ic_baseline_clear_24, stringResource(R.string.clearToken), showIcons)
+                }
             }
         }
         SectionLabel(stringResource(R.string.accessToken), Modifier.padding(top = Space.lg))
@@ -385,63 +390,36 @@ private fun TokenCard(
     }
 }
 
-/** 입력 글자와 안내 글자는 monospace 13sp. 라벨 크기는 typography 로만 바꿀 수 있음. */
 @Composable
 private fun RefreshTokenField(
     input: TextFieldState,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val typography = MaterialTheme.typography
-    val textStyle = typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)
-    MaterialTheme(typography = typography.copy(bodyLarge = textStyle)) {
-        OutlinedTextField(
-            state = input,
-            // 상자 높이 51dp. 기본 최소 높이는 56dp.
-            modifier = modifier.fillMaxWidth().heightIn(min = 51.dp),
-            enabled = enabled,
-            textStyle = textStyle,
-            label = { Text(stringResource(R.string.refreshToken), fontFamily = FontFamily.Monospace) },
-            supportingText = { Text(stringResource(R.string.helperRefreshToken)) },
-            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 4),
-        )
-    }
-}
-
-/** 아이콘 버튼용 테두리 버튼. 글자는 primary, 테두리는 outline 색. */
-@Composable
-private fun TokenOutlinedButton(
-    onClick: () -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
+    OutlinedTextField(
+        state = input,
+        modifier = modifier.fillMaxWidth(),
         enabled = enabled,
-        colors =
-            ButtonDefaults.outlinedButtonColors(
-                contentColor = colors.primary,
-                disabledContentColor = colors.onSurface.copy(alpha = 0.38f),
-            ),
-        border = BorderStroke(1.dp, if (enabled) colors.outline else colors.onSurface.copy(alpha = 0.12f)),
-        contentPadding = TokenButtonPadding,
-        content = content,
+        label = { Text(stringResource(R.string.refreshToken)) },
+        supportingText = { Text(stringResource(R.string.helperRefreshToken)) },
+        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 4),
     )
 }
 
-private val TokenButtonPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 24.dp, bottom = 6.dp)
+private val TokenButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+private val TokenButtonIconMinWidth = 320.dp
 
 @Composable
 private fun RowScope.TokenButtonContent(
     @DrawableRes icon: Int,
     label: String,
+    showIcon: Boolean,
 ) {
-    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
-    Spacer(Modifier.width(Space.sm))
-    Text(label, textAlign = TextAlign.Center)
+    if (showIcon) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+    }
+    Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
 private fun pasteRefreshToken(

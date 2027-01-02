@@ -1,30 +1,18 @@
 package me.zipi.navitotesla.ui.setting
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import me.zipi.navitotesla.R
 import me.zipi.navitotesla.ui.components.AppAlertDialog
 import me.zipi.navitotesla.ui.components.DialogAction
-import me.zipi.navitotesla.ui.components.DropdownArrow
+import me.zipi.navitotesla.ui.components.SelectBox
 
 @Composable
 internal fun SettingDialogs(
@@ -132,47 +120,6 @@ private fun AddBluetoothDialog(
         confirm = DialogAction(stringResource(R.string.save)) { devices.getOrNull(selected)?.let(onAdd) },
         dismiss = DialogAction(stringResource(R.string.close)) {},
     ) {
-        DeviceDropdown(devices, selected, onSelect = { selected = it })
-    }
-}
-
-@Composable
-private fun DeviceDropdown(
-    devices: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    // 대화상자 안쪽 여백 24dp 와 합쳐 좌우 40dp
-    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .clickable(enabled = devices.isNotEmpty(), role = Role.DropdownList) { expanded = true }
-                    .padding(start = 8.dp, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                devices.getOrNull(selected).orEmpty(),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            DropdownArrow()
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            devices.forEachIndexed { index, name ->
-                DropdownMenuItem(
-                    text = { Text(name) },
-                    onClick = {
-                        onSelect(index)
-                        expanded = false
-                    },
-                )
-            }
-        }
+        SelectBox(devices, selected, onSelect = { selected = it }, modifier = Modifier.padding(top = 12.dp))
     }
 }
