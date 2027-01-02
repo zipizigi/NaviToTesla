@@ -45,7 +45,7 @@ iOS : [https://apps.apple.com/kr/app/auth-app-for-tesla/id1552058613](https://ap
 Tesla 계정 로그인 후 생성되는 Refresh Token을 복사한다.
 
 > Refresh Token은 외부로 노출되지 않도록 주의한다.
-> TMap To Tesla 앱에서는 Refresh Token을 Tesla API 인증 목적으로만 사용하며, 외부로 전송하지 않는다.
+> Navi to Tesla 앱에서는 Refresh Token을 Tesla API 인증 목적으로만 사용하며, Tesla 서버 외에는 전송하지 않는다.
 
 #### 2. 앱 설정
 
@@ -136,7 +136,7 @@ Tasker, MacroDroid 등을 이용하여 Intent를 전송하여 앱을 활성화/�
 ### Tesla API 호출을 위한 필수 정보
 
 Refresh Token은 Tesla 차량 제어에 필수적인 값이며, 앱 내부의 공간에 암호화하여 저장한다.  
-Tesla API 호출 목적 외에는 사용하지 않으며, 앱 외부로 전송하지 않는다.
+Tesla API 호출 목적 외에는 사용하지 않으며, Tesla 서버 외에는 전송하지 않는다.
 
 ### 품질 향상을 위한 오류 전송
 
