@@ -18,10 +18,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import me.zipi.navitotesla.TestApplication
 import me.zipi.navitotesla.background.ShareWorker
-import me.zipi.navitotesla.background.VersionCheckWorker
 import me.zipi.navitotesla.service.NaviToTeslaAccessibilityService
 import me.zipi.navitotesla.util.AnalysisUtil
 import me.zipi.navitotesla.util.RemoteConfigUtil
+import me.zipi.navitotesla.util.UpdateChannel
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -56,8 +56,8 @@ class NotificationListenerTest {
         mockkObject(ShareWorker.Companion)
         every { ShareWorker.startShare(any(), any(), any(), any()) } returns Unit
 
-        mockkObject(VersionCheckWorker.Companion)
-        every { VersionCheckWorker.startVersionCheck(any()) } returns Unit
+        mockkObject(UpdateChannel)
+        every { UpdateChannel.scheduleVersionCheck(any()) } returns Unit
 
         mockkObject(NaviToTeslaAccessibilityService.Companion)
         every { NaviToTeslaAccessibilityService.notifyIfAvailable(any(), any(), any()) } returns Unit

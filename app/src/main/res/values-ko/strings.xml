@@ -45,7 +45,6 @@
     <string name="guideFavorite">집, 회사와 같은 즐겨찾는 목적지와 중복된 목적지의 실제 주소를 입력하여 사용할 수 있습니다.</string>
     <string name="grantPermission">권한 요청</string>
     <string name="guideGrantPermission">Navi To Tesla를 이용하려면 알림 접근 권한이 필요합니다.\nNavi To Tesla에 권한을 허용해주세요.</string>
-    <string name="guideGrantStoragePermission">Navi To Tesla를 이용하려면 저장소 접근 권한이 필요합니다.\nNavi To Tesla에 권한을 허용해주세요.</string>
     <string name="requireLogViewApp">앱 설치 필요</string>
     <string name="guideRequireLogViewApp">로그 파일을 열 수 있는 앱이 없습니다.\n스토어에서 찾아 설치하시겠습니까?</string>
     <string name="install">설치</string>

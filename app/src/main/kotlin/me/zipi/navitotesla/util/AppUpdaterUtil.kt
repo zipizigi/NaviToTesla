@@ -1,19 +1,9 @@
 package me.zipi.navitotesla.util
 
 import android.app.Activity
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.DialogInterface
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.appcompat.app.AlertDialog
-import androidx.core.app.NotificationCompat
-import androidx.core.net.toUri
-import com.dcastalia.localappupdate.DownloadApk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,7 +36,6 @@ object AppUpdaterUtil {
             ).build()
             .create(GithubApi::class.java)
     private var dialogLastCheck = 0L
-    private var notificationLastCheck = 0L
 
     fun clearDoNotShow() {
         CoroutineScope(Dispatchers.IO).launch {
@@ -61,7 +50,7 @@ object AppUpdaterUtil {
         }
     }
 
-    private suspend fun isDoNotShow(): Boolean {
+    internal suspend fun isDoNotShow(): Boolean {
         val until = PreferencesUtil.getLong("updateDoNotShow", 0L)
         return System.currentTimeMillis() - until < 0
     }
@@ -83,9 +72,6 @@ object AppUpdaterUtil {
             }
             dialogLastCheck = System.currentTimeMillis()
             if (isUpdateAvailable(activity)) {
-                if (!permissionCheck(activity)) {
-                    return@withContext
-                }
                 try {
                     var release: Release? = null
                     val response =
@@ -108,7 +94,6 @@ object AppUpdaterUtil {
                     } else {
                         release = response.body()?.firstOrNull { it.isPreRelease != true }
                     }
-                    val apkUrl = getLatestApkUrl(release)
                     val releaseDescription =
                         release?.let { "${it.tagName}\n${extractDescription(it.body)}" }.orEmpty()
 
@@ -119,10 +104,7 @@ object AppUpdaterUtil {
                         .setTitle(activity.getString(R.string.existsUpdate))
                         .setMessage(releaseDescription)
                         .setPositiveButton(activity.getString(R.string.update)) { _: DialogInterface?, _: Int ->
-                            startUpdate(
-                                activity,
-                                apkUrl,
-                            )
+                            startUpdate(activity, release)
                         }.setNeutralButton(activity.getString(R.string.ignoreUpdate)) { _: DialogInterface?, _: Int ->
                             AlertDialog
                                 .Builder(
@@ -136,7 +118,6 @@ object AppUpdaterUtil {
                         }.setNegativeButton(activity.getString(R.string.close)) { _: DialogInterface?, _: Int -> }
                         .show()
 
-                    permissionCheck(activity)
                     ResponseCloser.closeAll(response)
                 } catch (e: Exception) {
                     AnalysisUtil.warn("error update dialog show", e)
@@ -148,64 +129,13 @@ object AppUpdaterUtil {
         }
     }
 
-    @Suppress("KotlinConstantConditions")
     private fun startUpdate(
-        context: Context,
-        apkUrl: String,
+        activity: Activity,
+        release: Release?,
     ) {
         try {
             AnalysisUtil.log("Start update app")
-            val appPackageName =
-                if (BuildConfig.DEBUG) {
-                    context.packageName.replace(
-                        ".debug",
-                        "",
-                    )
-                } else {
-                    context.packageName
-                }
-            if (isPlayStoreInstalled(context) && BuildConfig.BUILD_MODE == "playstore") {
-                try {
-                    AnalysisUtil.log("Start update app - open play store")
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            "market://details?id=$appPackageName".toUri(),
-                        ),
-                    )
-                    clearDoNotShow()
-                    return
-                } catch (e: ActivityNotFoundException) {
-                    AnalysisUtil.warn("play store is installed, but launch error")
-                    AnalysisUtil.recordException(e, "update: launch play store")
-                }
-            }
-            if (BuildConfig.BUILD_MODE != "playstore") {
-                if (apkUrl.contains(".apk")) {
-                    DownloadApk(context).startDownloadingApk(
-                        apkUrl,
-                        apkUrl
-                            .split("/".toRegex())
-                            .dropLastWhile { it.isEmpty() }
-                            .toTypedArray()[
-                            apkUrl
-                                .split("/".toRegex())
-                                .dropLastWhile { it.isEmpty() }
-                                .toTypedArray()
-                                .size - 1,
-                        ].replace(".apk", ""),
-                    )
-                } else {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, apkUrl.toUri()))
-                }
-            } else {
-                val intent =
-                    Intent(
-                        Intent.ACTION_VIEW,
-                        "https://play.google.com/store/apps/details?id=$appPackageName".toUri(),
-                    )
-                context.startActivity(intent)
-            }
+            UpdateChannel.startUpdate(activity, release)
             clearDoNotShow()
         } catch (e: Exception) {
             AnalysisUtil.warn("fail update", e)
@@ -213,16 +143,17 @@ object AppUpdaterUtil {
         }
     }
 
+    internal fun latestReleaseUrl(): String =
+        String.format(
+            "https://github.com/%s/%s/releases/latest",
+            RemoteConfigUtil.getString("repoOwner"),
+            RemoteConfigUtil.getString("repoName"),
+        )
+
     private suspend fun getLatestVersion(): String =
         withContext(Dispatchers.IO) {
             try {
-                val latestUrl =
-                    String.format(
-                        "https://github.com/%s/%s/releases/latest",
-                        RemoteConfigUtil.getString("repoOwner"),
-                        RemoteConfigUtil.getString("repoName"),
-                    )
-                val con = URL(latestUrl).openConnection() as HttpURLConnection
+                val con = URL(latestReleaseUrl()).openConnection() as HttpURLConnection
                 con.instanceFollowRedirects = false
                 con.connect()
                 if (con.responseCode == 302 || con.responseCode == 304) {
@@ -244,20 +175,6 @@ object AppUpdaterUtil {
             }
             return@withContext "1.0"
         }
-
-    fun getLatestApkUrl(release: Release?): String {
-        val defaultApkUrl =
-            String.format(
-                "https://github.com/%s/%s/releases/latest",
-                RemoteConfigUtil.getString("repoOwner"),
-                RemoteConfigUtil.getString("repoName"),
-            )
-        return release
-            ?.assets
-            ?.firstOrNull { it.contentType == "application/vnd.android.package-archive" }
-            ?.downloadUrl
-            ?: defaultApkUrl
-    }
 
     fun getCurrentVersion(context: Context?): String {
         var version = "1.0"
@@ -294,74 +211,6 @@ object AppUpdaterUtil {
     }
 
     private fun parseVersion(v: String): List<Int> = v.split(Regex("[.-]")).mapNotNull { it.toIntOrNull() }
-
-    private fun permissionCheck(activity: Activity): Boolean {
-        // 저장소 권한은 자체 APK 다운로드가 있는 비스토어 빌드의 Android 9 이하에만 선언됨. 그 밖에서는 물을 것이 없음.
-        val missing = RuntimePermissions.missing(activity, RuntimePermissions.storagePermissions)
-        if (missing.isNotEmpty()) {
-            activity.runOnUiThread {
-                AlertDialog
-                    .Builder(activity)
-                    .setTitle(activity.getString(R.string.grantPermission))
-                    .setMessage(activity.getString(R.string.guideGrantStoragePermission))
-                    .setPositiveButton(activity.getString(R.string.confirm)) { _: DialogInterface?, _: Int ->
-                        activity.requestPermissions(missing.toTypedArray(), 2)
-                    }.setCancelable(false)
-                    .show()
-            }
-        }
-        return true
-    }
-
-    @Suppress("KotlinConstantConditions")
-    suspend fun notification(context: Context) {
-        if (BuildConfig.BUILD_MODE == "playstore" || BuildConfig.DEBUG) {
-            return
-        }
-        if (abs(System.currentTimeMillis() - notificationLastCheck) < 5 * 60 * 1000 || isDoNotShow()) {
-            return
-        }
-        notificationLastCheck = System.currentTimeMillis()
-        if (isUpdateAvailable(context)) {
-            val notificationManager =
-                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val mChannel =
-                    NotificationChannel(
-                        "update_notification_channel",
-                        "Update notification",
-                        NotificationManager.IMPORTANCE_LOW,
-                    )
-                notificationManager.createNotificationChannel(mChannel)
-            }
-            val contentIntent =
-                PendingIntent.getActivity(
-                    context,
-                    0,
-                    context.packageManager.getLaunchIntentForPackage(context.packageName),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-            val notification =
-                NotificationCompat
-                    .Builder(context, "update_notification_channel")
-                    .setContentIntent(contentIntent)
-                    .setContentTitle(context.getString(R.string.updateAvailable))
-                    .setContentText(context.getString(R.string.guideUpdateAvailable))
-                    .setSmallIcon(R.drawable.ic_baseline_system_update_24)
-                    .setOnlyAlertOnce(true)
-                    .setAutoCancel(true)
-                    .build()
-            notificationManager.notify(0, notification)
-        }
-    }
-
-    private fun isPlayStoreInstalled(context: Context): Boolean =
-        try {
-            context.packageManager.getPackageInfo("com.android.vending", 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
 
     private val HTML_COMMENT_REGEX = Regex("(?s)<!--.*?-->")
     private const val AUTO_NOTES_MARKER = "## What's Changed"

@@ -12,12 +12,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import me.zipi.navitotesla.background.ShareWorker
-import me.zipi.navitotesla.background.VersionCheckWorker
 import me.zipi.navitotesla.service.NaviToTeslaAccessibilityService
 import me.zipi.navitotesla.service.NaviToTeslaService
 import me.zipi.navitotesla.service.poifinder.PoiFinderFactory
 import me.zipi.navitotesla.util.AnalysisUtil
 import me.zipi.navitotesla.util.RemoteConfigUtil
+import me.zipi.navitotesla.util.UpdateChannel
 import java.util.concurrent.ConcurrentHashMap
 
 class NotificationListener : NotificationListenerService() {
@@ -81,7 +81,7 @@ class NotificationListener : NotificationListenerService() {
                     text,
                 )
                 RemoteConfigUtil.initialize()
-                VersionCheckWorker.startVersionCheck(applicationContext)
+                UpdateChannel.scheduleVersionCheck(applicationContext)
                 val param = Bundle()
                 param.putString("package", sbn.packageName)
                 AnalysisUtil.logEvent("notification_received", param)
