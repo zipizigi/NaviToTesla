@@ -23,7 +23,6 @@
     <string name="refreshToken" translatable="false">Refresh Token</string>
     <string name="vehicle">Vehicle</string>
     <string name="accessToken" translatable="false">Access Token</string>
-    <string name="textVersion">version</string>
     <string name="favoriteName">Favorite name</string>
     <string name="sendDestinationFail">Failed to send destination</string>
     <string name="requestSend">Request to send destination</string>

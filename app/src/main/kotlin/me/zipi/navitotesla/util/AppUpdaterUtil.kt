@@ -2,10 +2,11 @@ package me.zipi.navitotesla.util
 
 import android.app.Activity
 import android.content.Context
-import android.content.DialogInterface
-import androidx.appcompat.app.AlertDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zipi.navitotesla.BuildConfig
@@ -37,13 +38,34 @@ object AppUpdaterUtil {
             .create(GithubApi::class.java)
     private var dialogLastCheck = 0L
 
+    /** 화면에 띄울 업데이트 안내. 화면(`UpdateDialogs`)이 이 값을 보고 대화상자를 그림. */
+    sealed interface UpdatePrompt {
+        data class Available(
+            val release: Release?,
+            val description: String,
+        ) : UpdatePrompt
+
+        data object IgnoreGuide : UpdatePrompt
+    }
+
+    private val _prompt = MutableStateFlow<UpdatePrompt?>(null)
+    val prompt: StateFlow<UpdatePrompt?> = _prompt.asStateFlow()
+
+    fun dismissPrompt() {
+        _prompt.value = null
+    }
+
+    fun showIgnoreGuide() {
+        _prompt.value = UpdatePrompt.IgnoreGuide
+    }
+
     fun clearDoNotShow() {
         CoroutineScope(Dispatchers.IO).launch {
             PreferencesUtil.remove("updateDoNotShow")
         }
     }
 
-    private fun doNotShow() {
+    fun doNotShow() {
         CoroutineScope(Dispatchers.IO).launch {
             val until = System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000L
             PreferencesUtil.put("updateDoNotShow", until)
@@ -97,26 +119,7 @@ object AppUpdaterUtil {
                     val releaseDescription =
                         release?.let { "${it.tagName}\n${extractDescription(it.body)}" }.orEmpty()
 
-                    AlertDialog
-                        .Builder(
-                            activity,
-                        ).setCancelable(true)
-                        .setTitle(activity.getString(R.string.existsUpdate))
-                        .setMessage(releaseDescription)
-                        .setPositiveButton(activity.getString(R.string.update)) { _: DialogInterface?, _: Int ->
-                            startUpdate(activity, release)
-                        }.setNeutralButton(activity.getString(R.string.ignoreUpdate)) { _: DialogInterface?, _: Int ->
-                            AlertDialog
-                                .Builder(
-                                    activity,
-                                ).setTitle(activity.getString(R.string.guide))
-                                .setMessage(activity.getString(R.string.guideIgnoreUpdate))
-                                .setCancelable(false)
-                                .setPositiveButton(activity.getString(R.string.confirm)) { _: DialogInterface?, _: Int ->
-                                    doNotShow()
-                                }.show()
-                        }.setNegativeButton(activity.getString(R.string.close)) { _: DialogInterface?, _: Int -> }
-                        .show()
+                    _prompt.value = UpdatePrompt.Available(release, releaseDescription)
 
                     ResponseCloser.closeAll(response)
                 } catch (e: Exception) {
@@ -129,7 +132,7 @@ object AppUpdaterUtil {
         }
     }
 
-    private fun startUpdate(
+    fun startUpdate(
         activity: Activity,
         release: Release?,
     ) {

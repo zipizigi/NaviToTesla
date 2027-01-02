@@ -1,5 +1,6 @@
 package me.zipi.navitotesla.ui.setting
 
+import androidx.test.core.app.ApplicationProvider
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -15,8 +16,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.zipi.navitotesla.TestApplication
+import me.zipi.navitotesla.service.NaviToTeslaAccessibilityService
 import me.zipi.navitotesla.util.AnalysisUtil
 import me.zipi.navitotesla.util.EnablerUtil
+import me.zipi.navitotesla.util.PreferencesUtil
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -38,6 +41,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33], manifest = Config.NONE, application = TestApplication::class)
 class SettingViewModelTest {
     private lateinit var viewModel: SettingViewModel
+    private var diagnostics = DiagnosticStatus(notification = true, notificationListener = true, overlay = true)
 
     @Before
     fun setUp() {
@@ -55,7 +59,13 @@ class SettingViewModelTest {
         coEvery { EnablerUtil.setAppEnabled(any()) } returns Unit
         coEvery { EnablerUtil.setConditionEnabled(any()) } returns Unit
 
-        viewModel = SettingViewModel()
+        mockkObject(PreferencesUtil)
+        coEvery { PreferencesUtil.put(any<String>(), any<Boolean>()) } returns true
+
+        mockkObject(NaviToTeslaAccessibilityService.Companion)
+        coEvery { NaviToTeslaAccessibilityService.setConsent(any()) } returns Unit
+
+        viewModel = SettingViewModel(ApplicationProvider.getApplicationContext(), UnconfinedTestDispatcher()) { diagnostics }
     }
 
     @After
@@ -72,8 +82,8 @@ class SettingViewModelTest {
 
             viewModel.loadStates()
 
-            assertEquals(false, viewModel.isAppEnabled.value)
-            assertEquals(true, viewModel.isConditionEnabled.value)
+            assertEquals(false, viewModel.uiState.value.isAppEnabled)
+            assertEquals(true, viewModel.uiState.value.isConditionEnabled)
             coVerify(exactly = 0) { EnablerUtil.setAppEnabled(any()) }
             coVerify(exactly = 0) { EnablerUtil.setConditionEnabled(any()) }
         }
@@ -84,7 +94,7 @@ class SettingViewModelTest {
             // 현재 isConditionEnabled 기본값 = false
             viewModel.setConditionEnabledByUser(true)
 
-            assertEquals(true, viewModel.isConditionEnabled.value)
+            assertEquals(true, viewModel.uiState.value.isConditionEnabled)
             coVerify(exactly = 1) { EnablerUtil.setConditionEnabled(true) }
         }
 
@@ -103,7 +113,7 @@ class SettingViewModelTest {
             // 현재 isAppEnabled 기본값 = true
             viewModel.setAppEnabledByUser(false)
 
-            assertEquals(false, viewModel.isAppEnabled.value)
+            assertEquals(false, viewModel.uiState.value.isAppEnabled)
             coVerify(exactly = 1) { EnablerUtil.setAppEnabled(false) }
         }
 
@@ -114,5 +124,52 @@ class SettingViewModelTest {
             viewModel.setAppEnabledByUser(true)
 
             coVerify(exactly = 0) { EnablerUtil.setAppEnabled(any()) }
+        }
+
+    @Test
+    fun `점검 카드는 실패 항목이 있으면 펼치고 사용자가 접으면 새로고침해도 접힘을 유지한다`() {
+        diagnostics = DiagnosticStatus(notification = false, notificationListener = true, overlay = true)
+        viewModel.refreshDiagnostics()
+        assertEquals(true, viewModel.uiState.value.isDiagnosticsExpanded)
+
+        viewModel.toggleDiagnostics()
+        viewModel.refreshDiagnostics()
+        assertEquals(false, viewModel.uiState.value.isDiagnosticsExpanded)
+
+        viewModel.resetDiagnosticsToggle()
+        assertEquals(true, viewModel.uiState.value.isDiagnosticsExpanded)
+    }
+
+    @Test
+    fun `중복 목적지 처리를 고르면 선택이 반영되고 저장된다`() =
+        runTest {
+            viewModel.setDuplicatePoiPopup(false)
+
+            assertEquals(false, viewModel.uiState.value.showDuplicatePoiPopup)
+            coVerify(exactly = 1) { PreferencesUtil.put("duplicatePoiSelection", false) }
+        }
+
+    @Test
+    fun `동의한 상태에서 접근성을 끄면 동의를 회수하고 서비스가 켜져 있으면 안내한다`() =
+        runTest {
+            coEvery { NaviToTeslaAccessibilityService.isConsented() } returns true
+            every { NaviToTeslaAccessibilityService.isAccessibilityServiceEnabled(any()) } returns true
+
+            viewModel.revokeAccessibilityConsent()
+
+            assertEquals(false, viewModel.uiState.value.isAccessibilityActive)
+            assertEquals(SettingDialog.DisableAccessibility, viewModel.uiState.value.dialog)
+            coVerify(exactly = 1) { NaviToTeslaAccessibilityService.setConsent(false) }
+        }
+
+    @Test
+    fun `동의한 적이 없으면 접근성 끄기는 저장도 안내도 하지 않는다`() =
+        runTest {
+            coEvery { NaviToTeslaAccessibilityService.isConsented() } returns false
+
+            viewModel.revokeAccessibilityConsent()
+
+            assertEquals(null, viewModel.uiState.value.dialog)
+            coVerify(exactly = 0) { NaviToTeslaAccessibilityService.setConsent(any()) }
         }
 }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.Composable
 import androidx.core.net.toUri
 import me.zipi.navitotesla.model.Github.Release
 
@@ -21,8 +22,8 @@ object UpdateChannel {
         }
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun resumePendingUpdate(activity: Activity) = Unit
+    @Composable
+    fun DownloadDialog() = Unit
 
     @Suppress("UNUSED_PARAMETER")
     fun scheduleVersionCheck(context: Context) = Unit

@@ -3,6 +3,7 @@ package me.zipi.navitotesla.util
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.Composable
 import androidx.core.net.toUri
 import me.zipi.navitotesla.BuildConfig
 import me.zipi.navitotesla.background.VersionCheckWorker
@@ -15,13 +16,14 @@ object UpdateChannel {
     ) {
         val apkUrl = pickApkUrl(release)
         if (apkUrl != null) {
-            ApkUpdater.start(activity, apkUrl)
+            ApkUpdater.start(activity.applicationContext, apkUrl)
         } else {
             activity.startActivity(Intent(Intent.ACTION_VIEW, AppUpdaterUtil.latestReleaseUrl().toUri()))
         }
     }
 
-    fun resumePendingUpdate(activity: Activity) = ApkUpdater.resume(activity)
+    @Composable
+    fun DownloadDialog() = ApkDownloadDialog()
 
     fun scheduleVersionCheck(context: Context) = VersionCheckWorker.startVersionCheck(context)
 
